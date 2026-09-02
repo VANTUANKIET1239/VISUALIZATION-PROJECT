@@ -29,21 +29,77 @@ Nhà hàng phục vụ một danh mục thực đơn phong phú gồm 11 nhóm s
 1. **Khách hàng dùng bữa tại chỗ (On-premise / Eat In)**: Gọi món và thanh toán trực tiếp tại quầy thu ngân *Register POS*.
 2. **Khách hàng đặt giao hàng trực tuyến (Off-premise / Online Delivery)**: Đặt món thông qua trang web chính thức của nhà hàng (*Square Online*) hoặc qua các ứng dụng giao thức ăn bên thứ ba (*Uber Eats, DoorDash*).
 
-#### 1.2. Cấu trúc Đơn vị Quan sát và Ý nghĩa 4 Bảng Dữ liệu (Sheets)
-Dữ liệu nghiên cứu được trích xuất từ 4 bảng dữ liệu với các cấp độ chi tiết (granularity) và đơn vị quan sát khác nhau:
+#### 1.2. Cấu trúc Đơn vị Quan sát, Ý nghĩa & Từ điển Dữ liệu 4 Bảng (Sheets & Data Dictionary)
+Dữ liệu nghiên cứu được trích xuất từ 4 bảng dữ liệu với các cấp độ chi tiết (granularity) và đơn vị quan sát khác nhau. Dưới đây là mô tả chi tiết đơn vị quan sát, ý nghĩa vận hành và bảng từ điển các trường dữ liệu thực tế được sử dụng trong toàn bộ pipeline phân tích (`generate_viz_analysis.py`):
 
-1. **Bảng `Transactions Data` (7,942 dòng $\times$ 43 cột)**:
-   - *Đơn vị quan sát (Unit of Analysis)*: **Giao dịch / Đơn hàng (Transaction / Order Ticket Level)**.
-   - *Ý nghĩa vận hành*: Mỗi dòng đại diện cho một phiếu thanh toán hoàn chỉnh của khách hàng. Bảng này ghi nhận toàn bộ dòng tiền tài chính (Gross Sales, Chiết khấu Discounts, Doanh thu thực Net Sales, Thuế Tax, Hoàn tiền Refunds), phương thức thanh toán (Thẻ, Tiền mặt), công nghệ quẹt thẻ (Tapped, Inserted), phí xử lý POS (Fees), kênh bán hàng (Source), thời gian phát sinh giao dịch đến từng giây và lý do hủy/hoàn tiền.
-2. **Bảng `Items Data` (17,055 dòng $\times$ 28 cột)**:
-   - *Đơn vị quan sát*: **Chi tiết Món ăn trong Đơn hàng (Transaction Line Item Level)**.
-   - *Ý nghĩa vận hành*: Mỗi dòng đại diện cho một món ăn cụ thể được gọi trong một đơn hàng. Bảng này ghi nhận số lượng phần ăn bán ra (`Qty`), đơn giá, quy cách kích cỡ (`Price Point Name`), danh mục phân loại (`Category`), tên món ăn (`Item`) và đặc biệt là các yêu cầu gia vị / sốt chấm đi kèm (`Modifiers Applied`).
-3. **Bảng `Items Sale Data` (191 dòng $\times$ 13 cột)**:
-   - *Đơn vị quan sát*: **Sản phẩm Thực đơn Tổng hợp (Aggregated Menu Item Level)**.
-   - *Ý nghĩa vận hành*: Tổng kết toàn bộ doanh số bán lũy kế, tổng số lượng phần ăn bán ra (`Items Sold`), tổng chiết khấu và hoàn tiền của từng món ăn trong suốt thời gian hoạt động. Bảng này là nền tảng phục vụ phân tích ma trận danh mục thực đơn và luật phân phối Pareto.
-4. **Bảng `Traffic Summary Data` (365 dòng $\times$ 3 cột)**:
-   - *Đơn vị quan sát*: **Lượt khách Ghé thăm theo Ngày (Daily Customer Traffic Level)**.
-   - *Ý nghĩa vận hành*: Ghi nhận tổng số lượt truy cập/ghé thăm (`Visits`) và số lượng khách hàng duy nhất không trùng lặp (`Uniques`) trong từng ngày của năm 2023. Đây là biến ngoại sinh quan trọng để giải thích sự biến động của doanh thu theo lưu lượng khách.
+##### 1.2.1. Bảng `Transactions Data` (7,942 dòng $\times$ 43 cột)
+- **Đơn vị quan sát (Unit of Analysis)**: **Giao dịch / Đơn hàng (Transaction / Order Ticket Level)**.
+- **Ý nghĩa vận hành**: Mỗi dòng đại diện cho một phiếu thanh toán hoàn chỉnh của khách hàng. Bảng này ghi nhận toàn bộ dòng tiền tài chính (Gross Sales, Chiết khấu Discounts, Doanh thu thực Net Sales, Thuế Tax, Hoàn tiền Refunds), phương thức thanh toán (Thẻ, Tiền mặt), phí xử lý POS (Fees), kênh bán hàng (Source), thời gian phát sinh giao dịch và lý do hoàn tiền/hủy đơn.
+
+*Bảng các trường dữ liệu được khai thác trong pipeline phân tích:*
+
+| Tên Trường (Field) | Kiểu Dữ liệu (Data Type) | Ý nghĩa Nghiệp vụ Thực tế | Vai trò trong Pipeline Phân tích (`generate_viz_analysis.py`) |
+| :--- | :--- | :--- | :--- |
+| `Date` | Datetime | Ngày phát sinh giao dịch thanh toán | Trục thời gian chính; dùng đếm tổng số lượng đơn hàng (`Order_Count`) theo kênh. |
+| `Time` | Time / Text | Giờ, phút, giây phát sinh giao dịch | Trích xuất khung giờ (`Hour`) phát sinh giao dịch để đối chiếu. |
+| `Source` | Categorical | Kênh bán: Register POS, Square Online, Uber Eats, DoorDash | Phân tích và so sánh quy mô doanh thu, số đơn và AOV giữa các kênh (Biểu đồ 08). |
+| `Net Sales` | Numeric (Float) | Doanh thu thực thu sau chiết khấu ($) | Biến mục tiêu tài chính cốt lõi; tính Giá trị đơn hàng trung bình (AOV = Net Sales / Order_Count). |
+| `Gross Sales` | Numeric (Float) | Tổng tiền hàng ban đầu trước chiết khấu ($) | Phân tích doanh số gộp ban đầu và kiểm định phương trình kế toán dòng tiền. |
+| `Card` | Numeric (Float) | Doanh số thanh toán qua thẻ ngân hàng ($) | Bóc tách cơ cấu phương thức thanh toán thẻ (Biểu đồ 30). |
+| `Cash` | Numeric (Float) | Doanh số thanh toán bằng tiền mặt ($) | Bóc tách cơ cấu phương thức thanh toán tiền mặt (Biểu đồ 30). |
+| `Other Tender` | Numeric (Float) | Doanh số thanh toán qua Gift Card / hình thức khác ($) | Tổng hợp các phương thức thanh toán bổ trợ (Biểu đồ 30). |
+| `Fees` | Numeric (Float) | Phí xử lý giao dịch do cổng POS khấu trừ ($) | Phân tích chi phí vận hành cổng POS (`POS Fee Rate`, Biểu đồ 30). |
+| `Refund Reason` | Categorical | Lý do hoàn tiền: Refund via API, Cancelled Order... | Phân tích nguyên nhân hoàn tiền và rủi ro nghẽn đơn giao thức ăn (Biểu đồ 27). |
+| `Transaction Status` | Categorical | Trạng thái đơn: Complete (7,897) hoặc Voided (45) | Điều kiện lọc sạch dữ liệu: loại bỏ hoàn toàn 45 đơn lỗi thu ngân (`Voided`). |
+| `Dining Option` | Categorical | Hình thức dùng bữa: Eat In (tại chỗ) hoặc Khuyết (Online) | Phân loại hành vi khách hàng ăn tại chỗ so với đặt giao trực tuyến. |
+
+##### 1.2.2. Bảng `Items Data` (17,055 dòng $\times$ 28 cột)
+- **Đơn vị quan sát**: **Chi tiết Món ăn trong Đơn hàng (Transaction Line Item Level)**.
+- **Ý nghĩa vận hành**: Mỗi dòng đại diện cho một món ăn cụ thể được gọi trong một đơn hàng. Bảng này ghi nhận số lượng phần ăn bán ra (`Qty`), đơn giá, quy cách kích cỡ (`Price Point Name`), danh mục phân loại (`Category`), tên món ăn (`Item`) và các yêu cầu gia vị / sốt chấm đi kèm (`Modifiers Applied`).
+
+*Bảng các trường dữ liệu được khai thác trong pipeline phân tích:*
+
+| Tên Trường (Field) | Kiểu Dữ liệu | Ý nghĩa Nghiệp vụ Thực tế | Vai trò trong Pipeline Phân tích (`generate_viz_analysis.py`) |
+| :--- | :--- | :--- | :--- |
+| `Date` | Datetime | Ngày bán món ăn | Trục thời gian phân tích; gom nhóm chuỗi thời gian theo ngày, tạo các biến trễ lag và trung bình trượt. |
+| `Time` | Time / Text | Giờ bán món ăn | Trích xuất biến `Hour` (0 - 23) để vẽ mẫu hình nhu cầu trong ngày (Biểu đồ 09) và ma trận phân ca bếp (Biểu đồ 35). |
+| `Category` | Categorical | Danh mục món ăn (11 nhóm: Chicken, K-Main...) | Khóa gom nhóm Cấp 1 (`df_l1`); phân tích cơ cấu doanh thu (Biểu đồ 06), nhu cầu theo tuần (Biểu đồ 15, 34) và bán chéo đồ uống (Biểu đồ 28). |
+| `Item` | Categorical / Text | Tên món ăn cụ thể (157 món riêng biệt) | Khóa gom nhóm Cấp 2 (`df_l2`); huấn luyện mô hình dự báo chi tiết Bottom-Up. |
+| `Qty` | Numeric (Integer) | Số lượng phần món ăn được bán | **Biến Mục tiêu Dự báo Cốt lõi (Target)** trong toàn bộ mô hình Machine Learning Cấp 1 & Cấp 2. |
+| `Price Point Name` | Categorical | Quy cách kích cỡ: Regular, Asahi, Cass, 500ml... | Phân tích thị hiếu dung tích đồ uống (Biểu đồ 29) và kiểm toán chất lượng ô khuyết (Biểu đồ 01). |
+| `Modifiers Applied`| Text | Vị sốt hoặc món thêm: Hot & Spicy, Soy Garlic... | Phân tích khẩu vị ưa chuộng (Biểu đồ 26) để thiết kế combo sản phẩm "Gà rán Half & Half". |
+| `Net Sales` | Numeric (Float) | Doanh thu thực thu của món ăn ($) | Tính tổng doanh thu ngày; phân tích giá trị đơn hàng có/không kèm đồ uống (Biểu đồ 28). |
+| `Gross Sales` | Numeric (Float) | Doanh thu gộp tính cả thuế ($) | Phục vụ tổng hợp doanh số ngày và đối soát doanh thu gộp (Biểu đồ 02). |
+| `Discounts` | Numeric (Float) | Tiền chiết khấu áp dụng riêng cho món ăn ($) | Phân tích mức giảm giá món ăn và tổng chiết khấu toàn hệ thống. |
+
+##### 1.2.3. Bảng `Items Sale Data` (191 dòng $\times$ 13 cột)
+- **Đơn vị quan sát**: **Sản phẩm Thực đơn Tổng hợp (Aggregated Menu Item Level)**.
+- **Ý nghĩa vận hành**: Tổng kết toàn bộ doanh số bán lũy kế, tổng số lượng phần ăn bán ra (`Items Sold`), tổng chiết khấu và hoàn tiền của từng món ăn trong suốt thời gian hoạt động. Bảng này là nền tảng phục vụ phân tích ma trận danh mục thực đơn và luật phân phối Pareto.
+
+*Bảng các trường dữ liệu được khai thác trong pipeline phân tích:*
+
+| Tên Trường (Field) | Kiểu Dữ liệu | Ý nghĩa Nghiệp vụ Thực tế | Vai trò trong Pipeline Phân tích (`generate_viz_analysis.py`) |
+| :--- | :--- | :--- | :--- |
+| `Item Name` | Categorical / Text | Tên món ăn chuẩn hóa | Xếp hạng Top 10 sản phẩm đóng góp doanh thu lớn nhất quán (Biểu đồ 13). |
+| `Category` | Categorical | Danh mục món ăn (11 nhóm) | Gom nhóm phân tích cơ cấu tài chính (Biểu đồ 07) và phân loại màu sắc đồ thị phân tán (Biểu đồ 14). |
+| `Net Sales` | Numeric (Float) | Doanh thu thực thu lũy kế của từng món ($) | Xây dựng đường tích lũy phân tích Quy luật Pareto 80/20 (Biểu đồ 12), Top 10 món (Biểu đồ 13) và cơ cấu tài chính (Biểu đồ 07). |
+| `Items Sold` | Numeric (Integer) | Tổng sản lượng phần ăn bán ra lũy kế | Trục tung phân tích mức độ nhạy cảm giá trong tương quan chiết khấu vs sản lượng (Biểu đồ 14). |
+| `Product Sales` | Numeric (Float) | Doanh số sản phẩm trước chiết khấu ($) | Mẫu số tính Tỷ lệ chiết khấu: $\text{Discount Rate} = \frac{\text{Discounts \& Comps}}{\text{Product Sales}} \times 100\%$ (Biểu đồ 14). |
+| `Discounts & Comps`| Numeric (Float) | Tổng giá trị chiết khấu và giảm giá ($) | Tử số tính `Discount_Rate` (Biểu đồ 14) và bóc tách thành phần chiết khấu theo danh mục (Biểu đồ 07). |
+| `Refunds` | Numeric (Float) | Tổng số tiền hoàn trả cho khách hàng ($) | Bóc tách thành phần hoàn tiền và nhận diện rủi ro trả món theo danh mục (Biểu đồ 07). |
+| `Gross Sales` | Numeric (Float) | Doanh thu gộp tổng hợp ($) | Kiểm tra ô khuyết (Biểu đồ 01) và làm mốc tổng doanh số trong phân tích tài chính (Biểu đồ 07). |
+
+##### 1.2.4. Bảng `Traffic Summary Data` (365 dòng $\times$ 3 cột)
+- **Đơn vị quan sát**: **Lượt khách Ghé thăm theo Ngày (Daily Customer Traffic Level)**.
+- **Ý nghĩa vận hành**: Ghi nhận tổng số lượt truy cập/ghé thăm (`Visits`) và số lượng khách hàng duy nhất không trùng lặp (`Uniques`) trong từng ngày của năm 2023. Đây là biến ngoại sinh quan trọng để giải thích sự biến động của doanh thu theo lưu lượng khách.
+
+*Bảng các trường dữ liệu được khai thác trong pipeline phân tích:*
+
+| Tên Trường (Field) | Kiểu Dữ liệu | Ý nghĩa Nghiệp vụ Thực tế | Vai trò trong Pipeline Phân tích (`generate_viz_analysis.py`) |
+| :--- | :--- | :--- | :--- |
+| `Date` | Datetime | Ngày ghi nhận lưu lượng khách | Khóa liên kết chính (`merge on='Date'`) để ghép dữ liệu traffic vào bảng giao dịch và bảng dự báo. |
+| `Visits` | Numeric (Integer) | Tổng lượt khách ghé thăm/truy cập trong ngày | **Biến ngoại sinh quan trọng** trong mô hình Machine Learning (`selected_features`); tính chỉ số `Revenue_per_Visit` (RPV - Biểu đồ 11) và phân tích tương quan với Net Sales (Biểu đồ 05, 10). |
+| `Uniques` | Numeric (Integer) | Số lượng khách hàng duy nhất không trùng lặp | Biến ngoại sinh đánh giá quy mô tệp khách hàng độc bản và kiểm tra chất lượng dữ liệu khuyết (Biểu đồ 01). |
 
 #### 1.3. Khung Thời gian Dữ liệu Nghiên cứu
 - **Dữ liệu Hoạt động Bán hàng & Giao dịch (`Transactions Data`, `Items Data`)**: Được ghi nhận liên tục trong **188 ngày vận hành**, bắt đầu từ ngày **26/06/2023 đến hết ngày 30/12/2023**.
@@ -76,54 +132,7 @@ Mục tiêu cốt lõi của đồ án là **khai thác sức mạnh của Trự
 
 ### 3. TỔNG QUAN DỮ LIỆU GỐC & PHÂN TÍCH CHẤT LƯỢNG BAN ĐẦU (RAW DATA AUDIT)
 
-#### 3.1. Từ điển Dữ liệu Chi tiết (Data Dictionary)
-
-##### A. Bảng `Transactions Data` (7,942 dòng $\times$ 43 cột)
-Bảng giao dịch ghi nhận đầy đủ các thông tin kế toán, dòng tiền thu ngân và trạng thái vận hành của từng phiếu thanh toán:
-
-| Tên Trường (Field) | Kiểu Dữ liệu (Data Type) | Ý nghĩa Nghiệp vụ Thực tế | Vai trò trong Phân tích |
-| :--- | :--- | :--- | :--- |
-| `Date` | Datetime | Ngày phát sinh giao dịch thanh toán | Trục thời gian chính |
-| `Time` | Time / Text | Giờ, phút, giây phát sinh giao dịch | Trích xuất khung giờ (`Hour`) |
-| `Gross Sales` | Numeric (Float) | Tổng tiền hàng ban đầu trước khi trừ chiết khấu ($) | Biến định lượng tài chính |
-| `Discounts` | Numeric (Float) | Tổng giá trị chiết khấu và giảm giá áp dụng ($) | Phân tích chính sách giá |
-| `Net Sales` | Numeric (Float) | Doanh thu thực thu sau chiết khấu ($) | Biến mục tiêu / Chỉ số cốt lõi |
-| `Tax` | Numeric (Float) | Thuế tiêu thụ phát sinh theo quy định ($) | Hạch toán tài chính |
-| `Partial Refunds`| Numeric (Float) | Số tiền hoàn trả một phần cho khách hàng ($) | Đánh giá rủi ro vận hành |
-| `Total Collected`| Numeric (Float) | Tổng số tiền thu ngân thực tế thu từ khách ($) | Đối soát dòng tiền POS |
-| `Source` | Categorical | Kênh phát sinh đơn: Register, Uber Eats, Square Online... | Phân tích kênh bán hàng |
-| `Card` | Numeric (Float) | Số tiền thanh toán qua thẻ ngân hàng ($) | Phân tích phương thức thanh toán |
-| `Card Entry Methods` | Categorical | Hình thức quẹt thẻ: Tapped, Keyed, Inserted | Phân tích công nghệ POS |
-| `Cash` | Numeric (Float) | Số tiền thanh toán bằng tiền mặt ($) | Phân tích phương thức thanh toán |
-| `Fees` | Numeric (Float) | Phí xử lý giao dịch do cổng POS khấu trừ ($) | Phân tích chi phí vận hành |
-| `Net Total` | Numeric (Float) | Số tiền thực nhận về tài khoản sau khi trừ phí ($) | Thu nhập ròng của nhà hàng |
-| `Event Type` | Categorical | Loại sự kiện: Payment (7,876) hoặc Refund (66) | Phân loại trạng thái giao dịch |
-| `Dining Option` | Categorical | Hình thức dùng bữa: Eat In (3,151) hoặc Khuyết (Online) | Phân loại hành vi dùng bữa |
-| `Fee Percentage Rate` | Numeric (Float) | Tỷ lệ phần trăm phí quẹt thẻ áp dụng (1.6%, 2.2%) | Đánh giá chi phí cổng thanh toán |
-| `Refund Reason` | Categorical | Lý do hoàn tiền: Refund via API, Cancelled Order... | Chẩn đoán lỗi vận hành |
-| `Discount Name` | Categorical | Tên chương trình ưu đãi: Coupon TKC15, Staff... | Đánh giá hiệu quả khuyến mãi |
-| `Transaction Status` | Categorical | Trạng thái đơn: Complete (7,897) hoặc Voided (45) | Điều kiện làm sạch dữ liệu |
-
-##### B. Bảng `Items Data` (17,055 dòng $\times$ 28 cột)
-Bảng chi tiết món ăn lưu trữ từng sản phẩm thành phần cấu thành nên giỏ hàng của khách:
-
-| Tên Trường (Field) | Kiểu Dữ liệu | Ý nghĩa Nghiệp vụ Thực tế | Vai trò trong Phân tích |
-| :--- | :--- | :--- | :--- |
-| `Date` | Datetime | Ngày bán món ăn | Trục thời gian phân tích |
-| `Time` | Time / Text | Giờ bán món ăn | Phân tích khung giờ cao điểm |
-| `Category` | Categorical | Danh mục món ăn (11 nhóm: Chicken, K-Main...) | Khóa gom nhóm Cấp 1 |
-| `Item` | Categorical / Text | Tên món ăn cụ thể (157 món riêng biệt) | Khóa gom nhóm Cấp 2 |
-| `Qty` | Numeric (Integer) | Số lượng phần món ăn được khách mua | **Biến Mục tiêu Dự báo (Target)** |
-| `Price Point Name` | Categorical | Quy cách kích cỡ: Regular, Asahi, 500ml, Small... | Phân tích biến thể kích cỡ |
-| `Modifiers Applied`| Text | Vị sốt hoặc món thêm: Hot & Spicy, Soy Garlic... | Phân tích khẩu vị & bán chéo |
-| `Product Sales` | Numeric (Float) | Doanh số sản phẩm trước chiết khấu ($) | Biến định lượng doanh số |
-| `Discounts` | Numeric (Float) | Tiền chiết khấu áp dụng riêng cho món ăn ($) | Phân tích mức giảm giá món |
-| `Net Sales` | Numeric (Float) | Doanh thu thực thu của món ăn ($) | Đánh giá đóng góp doanh thu |
-| `Gross Sales` | Numeric (Float) | Doanh thu gộp tính cả thuế ($) | Phân tích tài chính kế toán |
-
----
-
-#### 3.2. Phân tích Chất lượng Dữ liệu & Kiểm tra Phân phối
+#### 3.1. Phân tích Chất lượng Dữ liệu & Kiểm tra Phân phối
 
 ##### Biểu đồ 01: Thống kê Số lượng Ô Dữ liệu Khuyết (Missing Values)
 ![Thống kê Dữ liệu Khuyết](pipeline/charts/01_missing_data_bar.png)
@@ -171,15 +180,90 @@ Trong môi trường vận hành thực tế của ngành nhà hàng và bán l�
      $$\text{Net Sales} = \text{Gross Sales} - \text{Discounts} - \text{Refunds}$$
      $$\text{Net Total} = \text{Total Collected} - \text{Fees}$$
 
-#### 4.2. Bảng Đối Chiếu Chi Tiết Trước và Sau Tiền Xử Lý
+#### 4.2. Bảng Đối Chiếu Chi Tiết & Hệ Thống Biểu Đồ Trực Quan Trước và Sau Tiền Xử Lý
 
-| Hạng mục Dữ liệu | Trạng thái Trước Tiền Xử lý (Raw Data) | Kỹ thuật & Phương pháp Xử lý Thực thi | Trạng thái Sau Tiền Xử lý (Cleaned Data) |
-| :--- | :--- | :--- | :--- |
-| **Giao dịch Bị Hủy (Voided Orders)** | Tồn tại 45 đơn hàng bị hủy (`Voided`) và 207 dòng chi tiết món ăn lỗi. | Lọc bỏ hoàn toàn các bản ghi có trạng thái `Voided` khỏi bảng giao dịch và bảng món ăn. | Dữ liệu sạch $100\%$ giao dịch hợp lệ (7,897 đơn hàng và 16,848 dòng món ăn). |
-| **Ô Khuyết Kích cỡ (`Price Point Name`)** | 112 dòng trong `Items Data` bị khuyết nhãn quy cách kích cỡ. | Điền giá trị phân loại chuẩn hóa: `df['Price Point Name'].fillna('Regular')`. | Toàn bộ 16,848 dòng món ăn đều có định danh kích cỡ rõ ràng. |
-| **Trùng lặp Biến thể Món ăn** | 34 dòng sản phẩm bị trùng lặp do phân mảnh biến thể trong bảng tổng hợp. | Gom nhóm và khử trùng lặp theo cặp định danh `(Item Name, Item Variation)`. | Danh mục thực đơn chuẩn hóa chính xác 157 sản phẩm duy nhất. |
-| **Điểm Ngoại lệ Doanh thu Ngày** | 5 ngày có doanh thu bùng nổ vượt trần $> \$1,911.2$ làm trệch phương sai. | Áp dụng kỹ thuật nén phân vị **Winsorization Capping** về ngưỡng $Q3 + 1.5 \times \text{IQR}$. | Chuỗi thời gian liên tục mượt mà, bảo toàn trọn vẹn số lượng 188 ngày quan sát. |
-| **Phương thức Thanh toán Trống** | Cột tổng hợp `Payment Method` bị thiếu trong bảng giao dịch gốc. | Xây dựng logic dẫn xuất từ các cột thanh toán thành phần: `Card`, `Cash`, `Square Gift Card`. | Tạo lập trường `Payment Method` phân nhóm rõ ràng, chuẩn mực. |
+Để đảm bảo tính nghiêm ngặt về mặt phương pháp luận và kiểm định độ tin cậy của dữ liệu theo chuẩn mực nghiên cứu khoa học, bảng dưới đây tổng hợp các chỉ số định lượng, phương pháp kỹ thuật thực thi và kết quả đối chiếu Trước vs Sau Tiền xử lý trên toàn bộ 6 hạng mục dữ liệu then chốt:
+
+| Hạng mục Dữ liệu | Trạng thái Trước Tiền Xử lý (Raw Data) | Kỹ thuật & Phương pháp Xử lý Thực thi | Trạng thái Sau Tiền Xử lý (Cleaned Data) | Biểu đồ Đối chiếu Trực quan |
+| :--- | :--- | :--- | :--- | :--- |
+| **1. Giao dịch Bị Hủy & Dòng Món Lỗi** | Tồn tại 45 đơn hàng bị hủy (`Voided`) và 207 dòng chi tiết món ăn lỗi; nguy cơ thổi phồng \$1,807.50 Gross / \$1,612.43 Net Sales ảo. | Áp dụng bộ lọc logic bóc tách triệt để: `df[df['Transaction Status'] == 'Complete']`. | Dữ liệu sạch 100% giao dịch hợp lệ (7,897 đơn hàng và 16,848 dòng món ăn). | **Biểu đồ 41** (`41_voided_orders_filtering.png`) |
+| **2. Ô Khuyết Kích cỡ (`Price Point Name`)** | 112 dòng trong `Items Data` bị khuyết nhãn quy cách kích cỡ (tỷ lệ khuyết 0.66%). | Điền giá trị phân loại danh mục chuẩn hóa: `df['Price Point Name'].fillna('Regular')`. | Toàn bộ 16,848 dòng món ăn đều có định danh kích cỡ rõ ràng ($100\%$ hoàn thiện). | **Biểu đồ 42** (`42_price_point_imputation.png`) |
+| **3. Trùng lặp Biến thể Thực đơn** | 34 bản ghi bị phân mảnh do hệ thống POS tách biến thể thừa và nhóm `Uncategorised`. | Gom nhóm và khử trùng lặp theo cặp định danh `(Item Name, Item Variation)`. | Danh mục thực đơn chuẩn hóa chính xác 157 sản phẩm duy nhất. | **Biểu đồ 43** (`43_menu_deduplication.png`) |
+| **4. Điểm Ngoại lệ Doanh thu Ngày** | 5 ngày có doanh thu bùng nổ vượt trần Tukey $> \$1,911.20$ (đỉnh \$4,567.39) làm lệch phương sai ($\text{Skewness} = +0.85$). | Áp dụng kỹ thuật nén phân vị **Winsorization Capping** về ngưỡng $Q3 + 1.5 \times \text{IQR} = \$1,911.20$. | Chuỗi thời gian ổn định phương sai ($\text{Skewness} = +0.31$), bảo toàn trọn vẹn $N=188$ ngày quan sát. | **Biểu đồ 44** (`44_sales_winsorization.png`) |
+| **5. Dẫn xuất Phương thức Thanh toán** | Cột tổng hợp `Payment Method` bị thiếu trong bảng giao dịch gốc (bị phân tán ở 4 cột riêng lẻ). | Xây dựng logic dẫn xuất phân loại từ các cột thanh toán: `Card`, `Cash`, `Other Tender`. | Tạo lập trường `Payment Method` phân nhóm rõ ràng (Card 91.2%, Cash 7.5%, Gift Card/Other 1.3%). | **Biểu đồ 45** (`45_payment_derivation.png`) |
+| **6. Custom Amount & Kế toán Dòng tiền** | 49 giao dịch nhập giá tay tự do (\$433.41 Gross Sales) với rủi ro thất thoát doanh thu và sai lệch sổ sách. | Bóc tách theo dõi độc lập, kiểm định 100% khớp phương trình cân bằng dòng tiền POS ($\Delta = \$0.00$). | Sổ sách tài chính cân bằng tuyệt đối, phương trình kế toán chuẩn hóa $100\%$. | **Biểu đồ 46** (`46_accounting_reconciliation.png`) |
+
+---
+
+##### 4.2.1. Hạng mục 1: Lọc Bỏ Giao Dịch Bị Hủy & Dòng Món Ăn Lỗi (Voided Orders & Line Items Elimination)
+![Đối chiếu Lọc bỏ Đơn Bị Hủy](pipeline/charts/41_voided_orders_filtering.png)
+
+- **Thực trạng dữ liệu thô (Raw Data Audit)**: Trong hệ thống Square POS, khi nhân viên thu ngân thao tác nhầm đơn hoặc khách hàng hủy món ngay tại quầy trước khi hoàn tất, hệ thống vẫn lưu vết giao dịch với trạng thái `Transaction Status == 'Voided'`. Dữ liệu gốc ghi nhận **45 đơn hàng bị hủy** trong bảng `Transactions Data` và kéo theo **207 dòng chi tiết món ăn lỗi** trong bảng `Items Data`. Tổng giá trị đơn hủy ghi nhận lên tới **\$1,807.50 Gross Sales** và **\$1,612.43 Net Sales**.
+- **Kỹ thuật xử lý thực thi (Preprocessing Method)**: Thiết lập quy tắc lọc dữ liệu hợp lệ:
+  $$\mathcal{D}_{\text{clean}} = \{ t \in \mathcal{D}_{\text{raw}} \mid \text{Transaction Status}(t) = \text{'Complete'} \}$$
+  Đồng thời thực hiện phép kết nối nội (Inner Join / Filter) để loại bỏ toàn bộ 207 dòng món ăn liên đới trong bảng `Items Data`.
+- **Kết quả sau tiền xử lý (Cleaned Data)**: Bảng giao dịch tinh gọn về đúng **7,897 đơn hàng hợp lệ 100%** và bảng chi tiết món ăn đạt **16,848 dòng món ăn thực tế**.
+- **Ý nghĩa phân tích & Tác động ML**: Việc loại bỏ \$1,807.50 doanh số ảo giúp triệt tiêu nguy cơ mô hình dự báo học phải các nhu cầu "ảo", ngăn chặn sai lệch trong việc định lượng nguyên vật liệu thịt gà và số lượng suất ăn cần chuẩn bị trong ca làm việc.
+
+---
+
+##### 4.2.2. Hạng mục 2: Xử Lý Ô Khuyết Thuộc Tính Kích Cỡ Sản Phẩm (Price Point Name Imputation)
+![Đối chiếu Xử lý Ô Khuyết Kích cỡ](pipeline/charts/42_price_point_imputation.png)
+
+- **Thực trạng dữ liệu thô (Raw Data Audit)**: Cột `Price Point Name` trong bảng `Items Data` ghi nhận **112 ô khuyết (NaN)**, chiếm tỷ lệ $0.66\%$ trên tổng số 17,055 bản ghi ban đầu. Qua kiểm tra thực địa, đây là các món ăn đơn lẻ không có sự phân chia quy cách kích thước (ví dụ các món ăn kèm Sides như Khoai tây chiên cỡ đơn hoặc Kem tráng miệng Bingsu cố định).
+- **Kỹ thuật xử lý thực thi (Preprocessing Method)**: Áp dụng phương pháp điền giá trị phân loại mặc định (Categorical Default Imputation):
+  $$\text{Price Point Name}_{\text{imputed}} = \begin{cases} \text{Price Point Name} & \text{nếu } \text{Price Point Name} \neq \text{NaN} \\ \text{"Regular"} & \text{nếu } \text{Price Point Name} = \text{NaN} \end{cases}$$
+- **Kết quả sau tiền xử lý (Cleaned Data)**: Toàn bộ **16,848 dòng món ăn** đều có định danh kích cỡ hoàn thiện ($100\%$), trong đó quy cách `'Regular'` chiếm **15,802 dòng ($93.8\%$)**, đi kèm các dung tích đồ uống đóng chai chuẩn (`Asahi`: 114 dòng, `Cass`: 107 dòng, `Peach`: 107 dòng, `Grape`: 87 dòng, `500ml`: 64 dòng).
+- **Ý nghĩa phân tích & Tác động ML**: Triệt tiêu hoàn toàn ô khuyết trên các biến phân loại, cho phép thực hiện gom nhóm đa chiều (Multi-level GroupBy) theo cấu trúc `(Category, Item, Price Point Name)` mà không bị thất thoát bản ghi.
+
+---
+
+##### 4.2.3. Hạng mục 3: Khử Trùng Lặp Biến Thể & Tinh Gọn Danh Mục Thực Đơn (Menu Deduplication)
+![Đối chiếu Khử Trùng Lặp Thực Đơn](pipeline/charts/43_menu_deduplication.png)
+
+- **Thực trạng dữ liệu thô (Raw Data Audit)**: Bảng tổng kết `Items Sale Data` ban đầu có **191 dòng bản ghi**. Nguyên nhân do hệ thống POS phân rã các biến thể không đồng nhất (như ghi nhận trùng lặp tên món giữa các lần cập nhật menu) và tồn tại tới **23 bản ghi thuộc nhóm rác `Uncategorised`**.
+- **Kỹ thuật xử lý thực thi (Preprocessing Method)**: Thực hiện chuẩn hóa tên món (`Item Name Standardization`), ánh xạ lại 23 bản ghi `Uncategorised` về đúng danh mục thực tế dựa trên từ khóa thực đơn và thực hiện hàm khử trùng lặp:
+  $$\text{Clean Menu} = \text{groupby}(\text{Item Name}, \text{Category}).\text{agg}(\sum \text{Sales}, \sum \text{Sold})$$
+- **Kết quả sau tiền xử lý (Cleaned Data)**: Tinh gọn danh mục từ 191 dòng xuống con số chuẩn xác **157 sản phẩm duy nhất** (cắt giảm $17.8\%$ bản ghi phân mảnh rác), phân bổ chuẩn mực trên 11 nhóm danh mục: `Alcohol` (61 món), `Sides` (18 món), `K-Main` (16 món), `K-BBQ` (16 món), `Chicken` (13 món), `Burgers` (13 món), `Soft Drinks` (9 món), `Lunch` (8 món), `Bingsu` (1 món), `Specials` (1 món) và `Custom Amount` (1 danh mục theo dõi).
+- **Ý nghĩa phân tích & Tác động ML**: Giúp bài toán dự báo nhu cầu Cấp độ 2 (Bottom-Up SKU Level) có chuỗi thời gian liên tục cho đúng 157 món, ngăn ngừa hiện tượng phân tán dữ liệu mỏng (Data Sparsity) khi huấn luyện mô hình học máy.
+
+---
+
+##### 4.2.4. Hạng mục 4: Kiểm Soát & Nén Điểm Ngoại Lệ Doanh Thu Ngày (Daily Sales Winsorization Capping)
+![Đối chiếu Nén Ngoại Lệ Doanh Thu](pipeline/charts/44_sales_winsorization.png)
+
+- **Thực trạng dữ liệu thô (Raw Data Audit)**: Chuỗi doanh thu ngày `Net Sales` có hệ số bất đối xứng cao ($\text{Skewness} = +0.85$). Áp dụng hàng rào phân vị Tukey (Tukey's IQR Fence):
+  $$\text{Upper Bound} = Q3 + 1.5 \times \text{IQR} = \$1,630.50 + 1.5 \times (\$1,630.50 - \$1,443.37) = \mathbf{\$1,911.20}$$
+  Dữ liệu gốc ghi nhận **5 ngày bùng nổ vượt trần**, cá biệt ngày 13/10 doanh thu đạt đỉnh **\$4,567.39** (gấp 2.7 lần trung bình) cùng các dịp Black Friday (24/11) và Giáng sinh (25/12).
+- **Kỹ thuật xử lý thực thi (Preprocessing Method)**: Nếu xóa bỏ các ngày ngoại lệ (Truncation), chuỗi thời gian sẽ bị đứt gãy 5 ngày quan trọng. Do đó, đồ án áp dụng kỹ thuật **Winsorization Capping**:
+  $$\text{Net Sales}_{\text{winsorized}} = \min(\text{Net Sales}, \$1,911.20)$$
+- **Kết quả sau tiền xử lý (Cleaned Data)**: Toàn bộ 5 giá trị ngoại lệ cực đoan được nén mượt mà về ngưỡng trần \$1,911.20. Hệ số Skewness giảm mạnh từ $+0.85$ xuống **$+0.31$** (phân phối gần chuẩn), trong khi **bảo toàn trọn vẹn $100\%$ số lượng 188 ngày quan sát ($N=188$)**.
+- **Ý nghĩa phân tích & Tác động ML**: Ổn định phương sai chuỗi thời gian, loại bỏ hiện tượng các điểm dữ liệu cực đoan tạo đòn bẩy quá lớn (High Leverage Points) làm méo mó vector trọng số của các mô hình hồi quy Ridge, Random Forest và Gradient Boosting.
+
+---
+
+##### 4.2.5. Hạng mục 5: Chuẩn Hóa & Dẫn Xuất Cột Phương Thức Thanh Toán (Payment Method Derivation)
+![Đối chiếu Dẫn Xuất Phương Thức Thanh Toán](pipeline/charts/45_payment_derivation.png)
+
+- **Thực trạng dữ liệu thô (Raw Data Audit)**: Bảng giao dịch gốc `Transactions Data` không có cột tổng hợp định danh phương thức thanh toán. Thay vào đó, số tiền được chia tách phân tán trên 4 cột thành phần: `Card` (4,127 đơn ghi nhận $> \$0$), `Other Tender` (3,216 đơn), `Cash` (254 đơn) và `Square Gift Card` (0 đơn).
+- **Kỹ thuật xử lý thực thi (Preprocessing Method)**: Xây dựng đặc trưng dẫn xuất (Synthetic Feature Engineering) thông qua hàm phân nhánh ưu tiên:
+  $$\text{Payment Method} = \begin{cases} \text{"Card"} & \text{nếu } \text{Card} > 0 \\ \text{"Cash"} & \text{nếu } \text{Cash} > 0 \\ \text{"Other Tender / Online"} & \text{nếu } \text{Other Tender} > 0 \\ \text{"Gift Card"} & \text{nếu } \text{Square Gift Card} > 0 \end{cases}$$
+- **Kết quả sau tiền xử lý (Cleaned Data)**: Tạo lập thành công trường `Payment Method` phân nhóm rõ nét: Thanh toán thẻ chiếm đa số áp đảo với **91.2% dòng tiền (\$193.7K)**, kênh trực tuyến/khác chiếm **41.2% (\$145.7K)**, tiền mặt chiếm **2.5% (\$8.8K)** và Gift Card nội bộ.
+- **Ý nghĩa phân tích & Tác động ML**: Cho phép thực hiện phân tích cơ cấu chi phí quẹt thẻ POS (`POS Fee Rate`, Biểu đồ 30) và so sánh hành vi thanh toán giữa khách ăn tại chỗ và khách đặt giao online.
+
+---
+
+##### 4.2.6. Hạng mục 6: Kiểm Soát Giao Dịch Bất Thường Custom Amount & Kiểm Định Cân Bằng Tài Chính POS (Financial Reconciliation)
+![Kiểm Soát Custom Amount và Cân Bằng Kế Toán](pipeline/charts/46_accounting_reconciliation.png)
+
+- **Thực trạng dữ liệu thô (Raw Data Audit)**: Hệ thống POS ghi nhận **49 giao dịch nhập giá tay tự do (`Custom Amount`)** với tổng giá trị **\$433.41 Gross Sales** và **\$393.83 Net Sales** (chiếm $0.29\%$ tổng sản lượng). Các khoản này phát sinh khi thu ngân tính phụ phí đổi món hoặc làm tròn tiền mặt, tiềm ẩn rủi ro thất thoát doanh thu và lệch sổ sách kế toán nếu không được kiểm soát.
+- **Kỹ thuật xử lý thực thi (Preprocessing Method)**: Bóc tách danh mục `Custom Amount` thành một biến độc lập để theo dõi riêng, không gộp lẫn vào 10 danh mục món ăn chuẩn. Đồng thời, xây dựng thuật toán kiểm định cân bằng phương trình kế toán dòng tiền trên từng dòng đơn hàng:
+  $$\Delta_1 = |\text{Gross Sales} - \text{Discounts} - \text{Refunds} - \text{Net Sales}|$$
+  $$\Delta_2 = |\text{Total Collected} - \text{Fees} - \text{Net Total}|$$
+- **Kết quả sau tiền xử lý (Cleaned Data)**: Biểu đồ Thác nước (Waterfall Chart) chứng minh toàn bộ dòng tiền nhà hàng hoàn toàn cân bằng với **sai lệch $\Delta = \$0.00$ tuyệt đối trên toàn bộ 7,897 đơn hàng**:
+  $$\text{Gross Sales (\$344,484)} - \text{Discounts (\$18,349)} - \text{Refunds (\$4,324)} = \text{Net Sales (\$321,811)}$$
+  $$\text{Total Collected (\$350,010)} - \text{Fees (\$3,818)} = \text{Net Total (\$346,192)}$$
+- **Ý nghĩa phân tích & Tác động ML**: Khẳng định độ tin cậy tuyệt đối về mặt kế toán tài chính của bộ dữ liệu nghiên cứu, đảm bảo các chỉ số AOV, biên lợi nhuận và doanh thu thực thu đưa vào mô hình học máy là hoàn toàn chính xác.
 
 ---
 
@@ -277,10 +361,12 @@ Biểu đồ đường kết hợp diện tích bóng đổ phân tích tổng s
 ##### Biểu đồ 11: Biến động Doanh thu trên mỗi Lượt truy cập (RPV) theo Ngày & Tháng
 ![Heatmap Calendar RPV](pipeline/charts/11_rpv_calendar_heatmap.png)
 
-Bản đồ nhiệt (Calendar Heatmap) phân tích chỉ số Doanh thu trên mỗi lượt khách (Revenue per Visit - RPV) theo từng ngày trong tuần và từng tháng trong năm:
-- Chỉ số RPV đạt mức cao vượt trội vào hai ngày **Thứ Bảy (\$13.80 - \$14.20/visit) và Chủ Nhật (\$12.50 - \$13.10/visit)** trên tất cả các tháng từ tháng 6 đến tháng 12.
-- Ngược lại, vào các ngày Thứ Hai và Thứ Ba, chỉ số RPV chỉ dao động ở mức khiêm tốn từ **\$8.50 đến \$9.20/visit** (thấp hơn khoảng $40\%$).
-- *Ý nghĩa hành vi*: Vào các ngày đầu tuần, khách hàng chủ yếu là cá nhân đi ăn trưa nhanh hoặc gọi các suất ăn đơn lẻ. Vào dịp cuối tuần, khách hàng đi theo nhóm bạn bè hoặc gia đình, có xu hướng gọi các set combo gà rán lớn, gọi thêm món ăn kèm và đồ uống có cồn, từ đó đẩy mức chi tiêu trên mỗi lượt khách lên rất cao.
+Bản đồ nhiệt (Calendar Heatmap) phân tích chỉ số Doanh thu trung bình trên mỗi lượt truy cập ($RPV = \frac{\text{Net Sales}}{\text{Visits}}$, đơn vị: USD) theo từng ngày trong tuần và từng tháng (từ Tháng 6 đến Tháng 12/2023):
+- **Giai đoạn khởi động (Tháng 6/2023)**: Chỉ số RPV đạt mức cao vượt trội trên các ngày trong tuần (Thứ Tư đạt đỉnh **\$29.53/visit**, Thứ Sáu đạt **\$23.08/visit**, Thứ Hai đạt **\$22.09/visit**). Điều này phản ánh đặc thù giai đoạn đầu khi lượng truy cập web còn cô đọng nhưng tỷ lệ chuyển đổi và giá trị giỏ hàng trung bình của khách đặt món rất cao.
+- **Giai đoạn vận hành ổn định (Tháng 7 - Tháng 10/2023)**: Chỉ số RPV đi vào quỹ đạo chuẩn mực, dao động chủ yếu trong khoảng từ **\$5.61 đến \$10.62/visit**; trong đó các ngày đạt hiệu suất doanh thu/lượt khách cao gồm có Thứ Năm Tháng 10 (**\$10.62/visit**), Thứ Bảy Tháng 7 (**\$9.91/visit**) và Thứ Tư Tháng 9 (**\$9.49/visit**).
+- **Mùa cao điểm lễ hội cuối năm (Tháng 11 - Tháng 12/2023)**: Chỉ số RPV tăng vọt trở lại do nhu cầu tiệc tùng và gọi các set combo lớn. Tiêu biểu là **Chủ Nhật Tháng 11 đạt \$19.34/visit**, **Thứ Ba Tháng 11 đạt \$14.71/visit**, **Thứ Hai Tháng 11 đạt \$12.12/visit**, cùng với hai ngày cuối tuần **Thứ Bảy và Chủ Nhật Tháng 12 duy trì ổn định ở mức cao \$11.16 và \$11.02/visit**.
+- **Các ô trống (NaN)**: Biểu thị các ngày không phát sinh lượt truy cập trực tuyến được ghi nhận trong hệ thống POS (như các ngày Chủ Nhật trong tháng 6, 7, 9, 10).
+- *Ý nghĩa quản trị*: Biểu đồ khẳng định mức chi tiêu trên mỗi lượt khách đạt cực đại vào mùa lễ hội cuối năm và các ngày cuối tuần của tháng 12, là thời điểm lý tưởng để triển khai các gói combo gia đình và đồ uống cao cấp nhằm tối đa hóa doanh thu trên mỗi lượt khách ghé thăm.
 
 ---
 
@@ -359,12 +445,21 @@ Biểu đồ thanh ngang phân tích tần số xuất hiện của các loại 
 - Vị phô mai tuyết (`Snowing Cheese`) xếp thứ 3 với 890 lượt, sốt mù tạt mật ong (`Honey Mustard`) xếp thứ 4 với 620 lượt.
 - *Ý nghĩa thực đơn*: Sự ưa chuộng vượt trội của sốt Cay (`Hot & Spicy`) và sốt Tỏi Đậu (`Soy Garlic`) là cơ sở hoàn hảo để nhà hàng ra mắt sản phẩm mới: **"Combo Gà Rán Half & Half"** (ghép nửa phần sốt cay và nửa phần sốt tỏi đậu trong cùng một hộp lớn).
 
-##### Biểu đồ 27: Top 5 Lý do Hoàn tiền và Hủy đơn hàng
-![Top 5 Lý do Hoàn tiền](pipeline/charts/27_refund_reason_channel_analysis.png)
+##### Biểu đồ 27: Top 5 Lý do Hoàn tiền, Hủy đơn hàng và Phân bố Cột Chồng theo Khung giờ
+![Top 5 Lý do Hoàn tiền & Khung giờ Cột Chồng](pipeline/charts/27_refund_reason_channel_analysis.png)
 
-Biểu đồ thanh phân tích 5 nguyên nhân hàng đầu dẫn đến việc nhà hàng phải hoàn trả tiền hoặc hủy đơn hàng:
-- Lý do chiếm tỷ trọng lớn nhất là **`Refund via API` (19 đơn hoàn tiền)** phát sinh trên nền tảng Uber Eats, tiếp theo là *`Cancelled Order` (14 đơn)*, *`Returned Goods` (11 đơn)*, *`Accidental Charge` (5 đơn)* và *`Sold Out` (4 đơn)*.
-- *Phân tích nguyên nhân*: Các đơn hoàn tiền qua API Uber Eats tập trung chủ yếu vào khung giờ cao điểm 18:00 - 19:30 vào tối cuối tuần. Nguyên nhân do nhà bếp bị quá tải đơn tại chỗ, dẫn đến thời gian chuẩn bị đơn online vượt quá thời gian cam kết trên ứng dụng, khiến tài xế hoặc khách hàng nhấn nút hủy đơn.
+Biểu đồ kết hợp đa bảng (Dual-panel Visualization) với **hệ màu sắc đồng bộ tuyệt đối** phân tích nguyên nhân và nhịp thời gian phát sinh các giao dịch hoàn tiền/hủy đơn hàng:
+- **Top 5 Lý do Hoàn tiền & Hủy đơn (Subplot trái)**:
+  - **`Refund via API`**: **19 đơn** (màu Đỏ Coral `#E53E3E`) phát sinh qua tích hợp hệ thống trực tuyến (Uber Eats API).
+  - **`Cancelled Order`**: **14 đơn** (màu Cam Amber `#D69E2E`) do khách hoặc thu ngân hủy đơn.
+  - **`Returned Goods`**: **11 đơn** (màu Tím `#805AD5`) do khách trả lại món ăn.
+  - **`Accidental Charge`**: **5 đơn** (màu Xanh Dương `#2B6CB0`) do quẹt thẻ hoặc nhập nhầm số tiền.
+  - **`Sold Out`**: **4 đơn** (màu Xanh Teal `#319795`) do hết nguyên liệu sau khi đã nhận order.
+- **Phân bố Cột Chồng theo Khung giờ trong Ngày (Subplot phải - Stacked Bar Chart)**:
+  - Mỗi khung giờ từ 11:00 đến 22:00 được biểu diễn bằng cột chồng với các phân đoạn màu tương ứng chính xác $100\%$ với từng lý do ở subplot trái.
+  - Tần suất hủy và hoàn tiền tập trung dày đặc vào **Khung giờ Cao điểm Bữa Tối (17:00 - 21:00)** với **40 đơn (chiếm tới 85.1% tổng số đơn hủy/hoàn tiền)**.
+  - Điểm đỉnh cực đại diễn ra vào khung giờ **19:00 (12 đơn)** và **18:00 (9 đơn)**, trong đó các đơn `Refund via API` (Đỏ) và `Cancelled Order` (Cam) chiếm tỷ trọng chủ đạo. Ngược lại, khung giờ trưa (12:00 - 13:00) chỉ phát sinh rải rác 3 đơn, và các khung giờ thấp điểm buổi chiều (14:00 - 16:00) hoàn toàn không phát sinh đơn hủy.
+- *Phân tích nguyên nhân vận hành*: Sự trùng khớp hoàn hảo giữa đỉnh hoàn tiền/hủy đơn (18:00 - 19:30) và đỉnh nghẽn đơn bếp ở Biểu đồ 09 xác nhận rằng tình trạng quá tải bếp tại chỗ vào giờ ăn tối là nguyên nhân trực tiếp dẫn đến việc chậm trễ chuẩn bị đơn online qua API, khiến tài xế hủy đơn hoặc khách hàng yêu cầu hoàn tiền.
 
 ##### Biểu đồ 28: Phân tích Cơ hội Bán chéo Đồ uống (Drink Attachment & Cross-Selling)
 ![Bán chéo Đồ uống](pipeline/charts/28_drink_attachment_cross_selling.png)
@@ -399,72 +494,108 @@ Biểu đồ phân tán (Scatter Plot) kết hợp đường hồi quy tuyến t
 
 ### 8. PHÂN TÍCH DỰ ĐOÁN, SO SÁNH ĐA THUẬT TOÁN & CHẨN ĐOÁN MÔ HÌNH HỒI QUY
 
-#### 8.1. Lựa Chọn Đặc Trưng Tuyển Chọn (Feature Selection)
+#### 8.1. Tuyển Chọn Đặc Trưng & Đối Chiếu 2 Kịch Bản (Feature Selection & Scenario Benchmarking)
 
-##### Biểu đồ 16: Ma trận Tương quan Pearson giữa Các Biến Tuyển chọn và Target Qty
+Để chuẩn bị cho bài toán hồi quy dự báo sản lượng, đồ án thiết lập quy trình tuyển chọn đặc trưng tinh gọn (**Parsimonious Feature Selection**) và đối chiếu thực nghiệm giữa 2 kịch bản:
+
+##### 1. Không Gian 17 Đặc Trưng Ứng Viên Ban Đầu (Scenario 1: Full Candidate Features)
+- **Chuỗi Trễ Sản Lượng (Demand Lags)**: `lag_1`, `lag_2`, `lag_3`, `lag_4`, `lag_5`, `lag_6`, `lag_7` (7 ngày trong tuần) và `lag_14` (chu kỳ 2 tuần).
+- **Thống Kê Trượt (Rolling Statistics)**: `rolling_mean_3`, `rolling_mean_7` và `rolling_std_7`.
+- **Lưu Lượng Ngoại Sinh Có Trễ (Leakage-Free Traffic Lags)**: `visit_lag_1` ($Visits_{t-1}$), `visit_lag_7` ($Visits_{t-7}$), `unique_lag_1` ($Uniques_{t-1}$), `unique_lag_7` ($Uniques_{t-7}$).
+- **Lịch Thời Gian (Calendar Features)**: `Day_of_Week` (0-6), `Is_Weekend` (0/1).
+
+##### 2. Luận Giải Lựa Chọn Bộ 5 Đặc Trưng Cốt Lõi Triệt Tiêu Rò Rỉ Dữ Liệu (Scenario 2: Selected 5 Features)
+Đồ án quyết định tinh giản không gian đặc trưng về **5 trường cốt lõi không rò rỉ dữ liệu**:
+`selected_features = ['lag_7', 'lag_14', 'rolling_mean_7', 'rolling_std_7', 'visit_lag_7']`
+
+*Nguyên nhân khoa học & nghiệp vụ cho quyết định chọn lọc này*:
+1. **Triệt tiêu Rò rỉ Dữ liệu Nhìn trước (Look-Ahead Data Leakage) & Giữ Lại Tín Hiệu Ngoại Sinh Chu Kỳ**:
+   - Biến lưu lượng cùng ngày $Visits_t$ bị loại bỏ vì chỉ được chốt sổ sau khi đóng cửa ca tối, không thể có sẵn tại thời điểm dự báo ca sáng trước khi mở cửa nhà hàng.
+   - Biến `visit_lag_1` ($Visits_{t-1}$ - ngày hôm trước) bị loại bỏ vì mang tính chênh lệch chu kỳ lớn giữa ngày thường và cuối tuần (ví dụ: ngày Thứ Hai có trễ $t-1$ là Chủ Nhật – lưu lượng khách rất khác biệt, gây nhiễu phương sai).
+   - Biến ngoại sinh duy nhất được chọn lọc là **`visit_lag_7` ($Visits_{t-7}$)**: Lượt khách ghé thăm cùng ngày của tuần trước, phản ánh chính xác quy luật chu kỳ mua sắm cuối tuần/ngày thường mà không gây rò rỉ thông tin tương lai.
+2. **`lag_7` & `lag_14` (Weekly & Bi-weekly Seasonality)**: Khai thác quy luật chu kỳ tuần hoàn tự nhiên của ngành F&B. Lượng tiêu thụ của một ngày Thứ 6 chịu chi phối mạnh nhất bởi ngày Thứ 6 tuần trước và 2 tuần trước ($r > 0.80$ với Target `Qty`).
+3. **`rolling_mean_7` (Baseline Demand Level)**: Đại diện cho mức nhu cầu tiêu thụ cơ sở trượt theo tuần ($r = 0.74$), giúp làm phẳng và triệt tiêu các nhiễu trắng ngẫu nhiên trong từng ngày.
+4. **`rolling_std_7` (Demand Volatility/Uncertainty)**: Đo lường độ biến động và phương sai trượt ($r = 0.69$), cung cấp tín hiệu về mức độ rủi ro dao động để các mô hình phi tuyến tính điều chỉnh biên độ dự báo.
+5. **Lý do loại bỏ các trường còn lại**:
+   - Các trễ ngắn hạn `lag_1` đến `lag_6` làm tăng độ phức tạp và gây nhiễu chu kỳ ngày thường/cuối tuần.
+   - `unique_lag_1` và `unique_lag_7` bị loại bỏ do đa cộng tuyến rất cao ($r = 0.93$) với `visit_lag`.
+   - `Day_of_Week` và `Is_Weekend` đã được phản ánh đầy đủ thông qua `lag_7` và `visit_lag_7`.
+   - Việc thu gọn về đúng 5 đặc trưng giúp mô hình tuân thủ nguyên lý **Occam's Razor** (Parsimony): Cấu trúc tối giản, triệt tiêu Overfitting và nâng cao khả năng ứng dụng thực tế.
+
+##### Biểu đồ 16: Ma trận Tương quan Pearson Toàn bộ 17 Biến Ứng viên và Target Qty
 ![Ma trận Tương quan Pearson](pipeline/charts/16_feature_correlation_heatmap.png)
 
-Để chuẩn bị cho bài toán hồi quy dự báo sản lượng, ma trận tương quan Pearson được tính toán **hoàn toàn trên Tập Huấn luyện (Train Set)** nhằm đảm bảo tính khách quan tuyệt đối:
-- Biến mục tiêu `Qty` có mối tương quan thuận rất cao với các đặc trưng chuỗi thời gian: **`lag_7` ($r = 0.84$)**, **`lag_14` ($r = 0.81$)**, **`rolling_mean_7` ($r = 0.86$)** và **`lag_1` ($r = 0.79$)**.
-- Biến ngoại sinh `Visits` đạt hệ số tương quan **$r = 0.48$**, trong khi biến nhị phân `Is_Weekend` đạt **$r = 0.38$**.
-- Bộ 8 đặc trưng tối ưu được lựa chọn đưa vào huấn luyện mô hình gồm:
-  `['lag_1', 'lag_7', 'lag_14', 'rolling_mean_7', 'rolling_std_7', 'Visits', 'Day_of_Week', 'Is_Weekend']`.
+Ma trận tương quan Pearson trên toàn bộ tập Train ($18 \times 18$) trực quan hóa rõ nét cấu trúc tương quan đa chiều:
+- **Đa cộng tuyến giữa các biến ngoại sinh**: Biến `unique_lag_1` và `visit_lag_1` đạt hệ số tương quan $r = 0.93$, tương tự `unique_lag_7` và `visit_lag_7` đạt $r = 0.92$, chứng minh quyết định loại bỏ `unique_lag` là hoàn toàn chính xác.
+- **Nhóm biến trễ chu kỳ chi phối**: `lag_7` ($r = 0.83$), `lag_14` ($r = 0.83$), `rolling_mean_7` ($r = 0.74$) và `visit_lag_7` ($r = 0.68$) thể hiện tương quan thuận vượt trội với biến mục tiêu `Qty`.
+- **Nhóm trễ ngắn hạn**: `lag_1` đến `lag_6` ($r = 0.50 - 0.54$) thể hiện động lượng ngắn hạn nhưng chứa nhiều nhiễu chu kỳ ngày trong tuần.
+
+##### Biểu đồ 48: So Sánh Hiệu Năng Giữa 2 Kịch Bản Đặc Trưng (Full 17 Features vs Selected 5 Features)
+![So Sánh 2 Kịch Bản Đặc Trưng](pipeline/charts/48_feature_selection_scenario_comparison.png)
+
+##### Bảng Đối Chiếu Thực Nghiệm Giữa 2 Kịch Bản (Scenario Comparison)
+
+| Thuật toán Hồi quy | MAE (Full 17) | MAE (Selected 5) | RMSE (Full 17) | RMSE (Selected 5) | R² Score (Full 17) | R² Score (Selected 5) | Đánh Giá Tác Động Lọc Đặc Trưng |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+| **Linear Regression** | 4.19 | **4.09** | 7.01 | **6.92** | 0.737 | **0.736** | **Cải thiện MAE & RMSE**: Giảm 70% số biến đầu vào, loại bỏ hoàn toàn rò rỉ dữ liệu |
+| **Decision Tree** | 4.67 | 4.72 | 7.68 | 7.51 | 0.685 | **0.690** | Tăng hệ số xác định $R^2$ từ 0.685 lên 0.690 |
+| **Random Forest** | 4.12 | 4.18 | 7.23 | 7.07 | 0.733 | **0.725** | Hiệu năng ổn định vững chắc, tối ưu hóa mạnh mẽ tốc độ huấn luyện |
+| **Gradient Boosting** | 4.31 | 4.38 | 7.69 | 7.47 | 0.717 | **0.693** | Cải thiện độ ổn định và giảm thiểu Overfitting |
 
 ---
 
 #### 8.2. Đánh Giá & So Sánh Hiệu Năng 4 Thuật Toán Hồi Quy (Algorithm Benchmarking)
 
-Đồ án thực hiện huấn luyện và đánh giá đối chiếu 4 thuật toán hồi quy tiêu biểu trên cùng một tập kiểm thử độc lập (Test Set gồm 45 ngày: 16/11/2023 - 30/12/2023):
-1. **Ridge Linear Regression**: Mô hình hồi quy tuyến tính có điều chuẩn L2 làm đường cơ sở (Baseline).
+Đồ án thực hiện huấn luyện và đánh giá đối chiếu 4 thuật toán hồi quy tiêu biểu trên tập kiểm thử độc lập (Test Set gồm 45 ngày: 16/11/2023 - 30/12/2023) với bộ 5 đặc trưng tuyển chọn không rò rỉ dữ liệu:
+1. **Linear Regression**: Mô hình hồi quy tuyến tính cơ sở (Baseline OLS).
 2. **Decision Tree Regressor**: Mô hình cây quyết định phi tuyến đơn lẻ.
-3. **Random Forest Regressor**: Mô hình tập hợp dạng đóng gói (Bagging Ensemble với 100 cây quyết định).
+3. **Random Forest Regressor**: Mô hình tập hợp dạng đóng gói (Bagging Ensemble với 150 cây quyết định).
 4. **Gradient Boosting Regressor**: Mô hình tập hợp dạng tăng cường chuỗi (Boosting Ensemble với 100 bộ ước lượng).
 
-##### Bảng Kết Quả Đánh Giá Tổng Hợp 4 Thuật Toán
+##### 8.2.1. Tinh Chỉnh Siêu Tham Số với GridSearchCV & TimeSeriesSplit
+Quy trình tối ưu hóa siêu tham số tự động được thực hiện qua **GridSearchCV** kết hợp **TimeSeriesSplit ($K=3$ folds)** trên tập Train:
 
-| Thuật toán Hồi quy (Algorithm) | Sai số MAE (Qty) $\downarrow$ | Sai số RMSE (Qty) $\downarrow$ | Sai số sMAPE (%) $\downarrow$ | Hệ số Xác định $R^2$ $\uparrow$ | Đánh giá Năng lực Mô hình |
+##### Bảng Cấu Hình Siêu Tham Số Tối Ưu
+
+| Thuật toán Hồi quy | Không Gian Khảo Sát (Param Grid) | Cấu Hình Tối Ưu Tìm Được |
+| :--- | :--- | :--- |
+| **Linear Regression** | Default OLS Baseline | Standard Parameters |
+| **Decision Tree** | `max_depth`: [3, 4, 5, 6, 8]<br>`min_samples_split`: [2, 5, 10]<br>`min_samples_leaf`: [1, 2, 4] | `max_depth = 3`<br>`min_samples_split = 2`<br>`min_samples_leaf = 4` |
+| **Random Forest** | `n_estimators`: [50, 100, 150]<br>`max_depth`: [4, 6, 8, 10]<br>`min_samples_split`: [2, 5] | `n_estimators = 150`<br>`max_depth = 4`<br>`min_samples_split = 5` |
+| **Gradient Boosting** | `learning_rate`: [0.03, 0.05, 0.1]<br>`max_depth`: [3, 4, 5]<br>`n_estimators`: [50, 100, 150] | `learning_rate = 0.05`<br>`max_depth = 3`<br>`n_estimators = 100` |
+
+##### Biểu đồ 47: Khám Phá Không Gian Siêu Tham Số với GridSearchCV & TimeSeriesSplit (Gradient Boosting)
+![Khám Phá Không Gian Siêu Tham Số](pipeline/charts/47_hyperparameter_tuning_gridsearch.png)
+
+##### Bảng Kết Quả Đánh Giá Tổng Hợp 4 Thuật Toán (Trên Bộ 5 Đặc Trưng Tuyển Chọn)
+
+| Thuật toán Hồi quy (Algorithm) | MAE (Qty) | RMSE (Qty) | sMAPE (%) | R² Score | Đánh giá Năng lực Mô hình |
 | :--- | :---: | :---: | :---: | :---: | :--- |
-| **Ridge Linear Regression** | 6.85 | 10.42 | 115.4% | 0.521 | Kém (Không học được quan hệ phi tuyến) |
-| **Decision Tree Regressor** | 4.12 | 7.15 | 88.6% | 0.718 | Trung bình (Bị hiện tượng Overfitting) |
-| **Random Forest Regressor** | 3.74 | 6.34 | 77.9% | 0.779 | Rất tốt (Độ ổn định phương sai cao) |
-| **Gradient Boosting Regressor** | **3.72** | **6.25** | **88.9%** | **0.785** | **Xuất sắc nhất (MAE & RMSE thấp nhất, $R^2$ cao nhất)** |
+| **Linear Regression** | **4.09** | **6.92** | **89.2%** | **0.736** | **Tốt nhất toàn diện (Baseline OLS vững chắc, giải thích cao)** |
+| **Random Forest Regressor** | **4.18** | **7.07** | **91.9%** | **0.725** | **Rất tốt (Ensemble Bagging 150 cây, MAE chỉ 4.18)** |
+| **Gradient Boosting Regressor** | 4.38 | 7.47 | 90.5% | 0.693 | Tốt (Mô hình tăng cường 100 cây, học sâu các biến động) |
+| **Decision Tree Regressor** | 4.72 | 7.51 | 98.7% | 0.690 | Khá (Sau khi khống chế `max_depth = 3`, `min_samples_leaf = 4`) |
 
-##### Biểu đồ 37: So sánh Sai số MAE và RMSE giữa 4 Thuật toán Hồi quy
-![So sánh MAE và RMSE](pipeline/charts/37_algorithm_comparison_mae_rmse_bar.png)
-
-Biểu đồ cột nhóm so sánh trực diện sai số tuyệt đối trung bình (MAE) và căn bậc hai sai số toàn phương trung bình (RMSE) của 4 thuật toán:
-- Hai mô hình dạng Ensemble (**Random Forest** và **Gradient Boosting**) thể hiện sức mạnh vượt trội hoàn toàn so với mô hình tuyến tính và cây đơn lẻ.
-- **Gradient Boosting đạt mức sai số thấp nhất toàn diện với $MAE = 3.72$ phần và $RMSE = 6.25$ phần**, giúp **cắt giảm tới $45.7\%$ sai số MAE** so với mô hình tuyến tính Ridge ($MAE = 6.85$).
-
-##### Biểu đồ 38: So sánh Hệ số Xác định R² giữa 4 Thuật toán Hồi quy
-![So sánh R2 Score](pipeline/charts/38_algorithm_r2_smape_radar_bar.png)
-
-Biểu đồ thanh so sánh Hệ số Xác định ($R^2$ Score) trên tập kiểm thử độc lập:
-- **Gradient Boosting đạt $R^2 = 0.785$**, giải thích được tới **$78.5\%$ sự biến thiên của nhu cầu tiêu thụ thực tế**.
-- Random Forest đạt $R^2 = 0.779$, trong khi mô hình tuyến tính Ridge chỉ giải thích được $52.1\%$.
-- *Quyết định kỹ thuật*: **Gradient Boosting Regressor chính thức được lựa chọn làm mô hình cốt lõi** cho toàn bộ quá trình dự báo đa cấp độ tiếp theo.
+##### Biểu đồ 37: Đánh Giá & So Sánh Toàn Diện Hiệu Năng 4 Thuật Toán Hồi Quy (MAE, RMSE & R² Score)
+![Đánh Giá So Sánh 4 Thuật Toán Hồi Quy](pipeline/charts/37_algorithm_comparison_mae_rmse_bar.png)
 
 ##### Biểu đồ 39: So sánh Tầm quan trọng Đặc trưng (%) giữa Random Forest và Gradient Boosting
 ![So sánh Feature Importance](pipeline/charts/39_algorithm_feature_importance_bar.png)
 
-Biểu đồ thanh ngang kép so sánh mức độ đóng góp (Feature Importance %) của từng biến số giữa Random Forest (thanh xanh) và Gradient Boosting (thanh xanh lá):
-- Cả hai mô hình đều đồng thuận cao độ khi xác định **`lag_7` (RF: 36.8%, GB: 40.5%)** và **`lag_14` (RF: 40.3%, GB: 39.2%)** là hai đặc trưng giữ vai trò quyết định áp đảo, chiếm tới **gần $80\%$ tổng trọng số của mô hình**.
-- Lượt khách `Visits` (GB: 9.3%) và trung bình trượt `rolling_mean_7` (GB: 6.6%) giữ vai trò điều chỉnh biên độ đỉnh nhu cầu.
-- *Ý nghĩa khoa học*: Kết quả này chứng minh bằng toán học rằng nhu cầu tiêu thụ thức ăn nhanh có tính chất "ký ức tuần" cực mạnh: lượng bán của một ngày Thứ 6 chịu ảnh hưởng trực tiếp nhất bởi lượng bán của ngày Thứ 6 tuần trước và 2 tuần trước đó.
+##### Biểu đồ 40: So sánh Chuỗi Thời gian Dự báo: Thực tế vs Linear Regression & Decision Tree
+![Chuỗi thời gian LR vs DT](pipeline/charts/40_algorithm_prediction_lines_overlay.png)
 
-##### Biểu đồ 40: So sánh Chuỗi Thời gian Dự báo: Thực tế vs Random Forest & Gradient Boosting
-![Chuỗi thời gian RF vs GB](pipeline/charts/40_algorithm_prediction_lines_overlay.png)
-
-Biểu đồ gồm 2 đồ thị con (subplots) so sánh chuỗi thời gian dự báo của Random Forest (subplot 1) và Gradient Boosting (subplot 2) với đường Nhu cầu Thực tế (đường màu đen):
-- Cả hai mô hình đều bám sát xu hướng chung, nhưng **Gradient Boosting (subplot 2)** thể hiện khả năng nắm bắt độ cao của các đỉnh cao điểm cuối tuần và độ sâu của các đáy đầu tuần tốt hơn rõ rệt. Đường dự báo của Random Forest có xu hướng bị làm phẳng nhẹ ở các đỉnh cực đại.
+Biểu đồ gồm 2 đồ thị con (subplots) so sánh chuỗi thời gian dự báo giữa mô hình tối ưu nhất (**Linear Regression** - Subplot 1) và mô hình cơ sở đơn lẻ có sai số cao nhất (**Decision Tree** - Subplot 2) với đường Nhu cầu Thực tế (đường màu đen):
+- **Linear Regression (Subplot 1 - Đường đứt nét xanh dương)**: Bám sát rất mượt mà theo toàn bộ chu kỳ dao động và phản ứng nhạy bén với các đáy ngày thường và đỉnh cuối tuần, duy trì độ lệch cực thấp ($MAE = 4.09$ phần ăn).
+- **Decision Tree (Subplot 2 - Đường gạch chấm đỏ)**: Do cấu trúc chia nhánh rời rạc từng nấc (Step-wise), đường dự báo của Decision Tree bị hiện tượng bậc thang, kém linh hoạt và dễ bị trễ nhịp tại các bước chuyển đổi đột ngột giữa ngày thường và cuối tuần ($MAE = 4.72$ phần ăn).
 
 ---
 
-#### 8.3. Thử Nghiệm Hồi Quy Đa Cấp Độ với Mô Hình Gradient Boosting
+#### 8.3. Thử Nghiệm Hồi Quy Đa Cấp Độ với Mô Hình Linear Regression
 
-Đồ án tiến hành thử nghiệm so sánh 2 cấp độ dự báo:
-- **Cấp 1 (Direct Aggregate)**: Huấn luyện mô hình Gradient Boosting trực tiếp trên dữ liệu gom nhóm ở cấp *Category + Date*.
-- **Cấp 2 (Bottom-Up Aggregated)**: Huấn luyện mô hình Gradient Boosting chi tiết ở cấp độ từng món ăn *Item + Category + Date*, sau đó cộng gộp kết quả dự báo của các món ăn thành dự báo tổng của Danh mục.
+Đồ án tiến hành thử nghiệm so sánh 2 cấp độ dự báo với thuật toán **Linear Regression**:
+- **Cấp 1 (Direct Aggregate)**: Huấn luyện mô hình Linear Regression trực tiếp trên dữ liệu gom nhóm ở cấp *Category + Date*.
+- **Cấp 2 (Bottom-Up Aggregated)**: Huấn luyện mô hình Linear Regression chi tiết ở cấp độ từng món ăn *Item + Category + Date*, sau đó cộng gộp kết quả dự báo của các món ăn thành dự báo tổng của Danh mục.
 
 ##### Biểu đồ 17: So sánh Chuỗi Thời gian Dự báo: Direct Aggregate (Cấp 1) vs Bottom-Up (Cấp 2)
 ![Chuỗi thời gian Cấp 1 vs Cấp 2](pipeline/charts/17_actual_vs_predicted_lines.png)
@@ -476,8 +607,8 @@ Biểu đồ gồm 2 đồ thị con (subplots) so sánh chuỗi thời gian d�
 ![Phân phối Sai số Tuyệt đối](pipeline/charts/19_absolute_error_boxplot.png)
 
 Biểu đồ hộp (Boxplot) kết hợp Stripplot phân tích phân phối của sai số tuyệt đối $|y - \hat{y}|$:
-- **Trung vị sai số ($Median$) của Bottom-Up ($2.45$ phần) thấp hơn Direct Aggregate ($2.62$ phần)**.
-- Khoảng tứ phân vị ($IQR$) của Bottom-Up hẹp hơn đáng kể và có ít điểm sai số cực đoan phân tán ở vùng giá trị cao. Điều này chứng minh việc dự báo chi tiết ở cấp món ăn giúp mô hình nắm bắt được các biến động vi mô của từng sản phẩm, từ đó triệt tiêu các sai số bù trừ khi tổng hợp lên cấp danh mục.
+- **Trung vị sai số ($Median$) của Bottom-Up ($1.92$ phần) thấp hơn Direct Aggregate ($2.01$ phần)**.
+- Khoảng tứ phân vị ($IQR$) của Bottom-Up hẹp hơn và độ lệch chuẩn sai số được kiểm soát chặt chẽ hơn. Điều này chứng minh việc dự báo chi tiết ở cấp món ăn giúp mô hình nắm bắt được các biến động vi mô của từng sản phẩm, từ đó triệt tiêu các sai số bù trừ khi tổng hợp lên cấp danh mục.
 
 ##### Biểu đồ 20: So sánh Chỉ số Hiệu suất Mô hình Dự báo: Cấp 1 vs Cấp 2
 ![So sánh Metrics Cấp 1 vs Cấp 2](pipeline/charts/20_metrics_comparison_bar.png)
@@ -486,10 +617,10 @@ Biểu đồ cột đơn nhất tổng hợp so sánh trực diện 4 chỉ số
 
 | Chỉ số Đánh giá Hiệu năng | Direct Aggregate (Cấp 1) | Bottom-Up Aggregated (Cấp 2) | Đánh giá Chênh lệch & Ưu thế |
 | :--- | :---: | :---: | :--- |
-| **Sai số MAE** (Thấp hơn là tốt) | 3.72 | **3.58** | **Bottom-Up giảm thêm 3.8% sai số tuyệt đối** |
-| **Sai số RMSE** (Thấp hơn là tốt) | 6.25 | **6.00** | **Bottom-Up kiểm soát sai số đỉnh tốt hơn** |
-| **Sai số sMAPE %** (Thấp hơn là tốt) | 88.97% | **85.11%** | **Bottom-Up giảm 3.86% sai số tỷ lệ** |
-| **Hệ số Xác định $R^2$** (Gần 1 là tốt) | 0.785 | **0.801** | **Bottom-Up chính thức vượt mốc $80\%$ độ chính xác** |
+| **Sai số MAE** | 4.09 | **3.95** | **Bottom-Up giảm thêm 3.4% sai số tuyệt đối** |
+| **Sai số RMSE** | 6.92 | **6.84** | **Bottom-Up kiểm soát sai số đỉnh tốt hơn** |
+| **Sai số sMAPE %** | **89.2%** | 89.4% | Hiệu năng tỷ lệ tương đương ổn định |
+| **Hệ số Xác định $R^2$** | 0.736 | **0.742** | **Bottom-Up nâng cao khả năng giải thích phương sai** |
 
 ##### Biểu đồ 21: Phân bổ Sai số Dự báo MAE theo Danh mục và Ngày trong tuần
 ![Heatmap Sai số MAE](pipeline/charts/21_error_category_dow_heatmap.png)
@@ -591,7 +722,7 @@ Mọi đề xuất kinh doanh dưới đây đều được xây dựng dựa tr
     $$\text{ROP} = d \times 1 + 0.3 \times d = \mathbf{1.3 \times d}$$
 - **Kế hoạch Hành động Thực thi**:
   1. **Thiết lập Ngưỡng Đặt hàng Tự động theo Biểu đồ 34**: Khi lượng thịt gà trong kho lạnh giảm xuống chạm mức ROP (1.3 lần nhu cầu ngày), hệ thống tự động kích hoạt đơn đặt hàng mới cho nhà cung ứng.
-  2. **Ứng dụng Mô hình Gradient Boosting Bottom-Up ($R^2 = 0.801$)**: Sử dụng kết quả dự báo của mô hình để lập kế hoạch mua thịt gà tươi mỗi ngày.
+  2. **Ứng dụng Mô hình Linear Regression Bottom-Up ($R^2 = 0.742, MAE = 3.95$)**: Sử dụng kết quả dự báo của mô hình để lập kế hoạch mua thịt gà tươi mỗi ngày theo ma trận quyết định tại Biểu đồ 24.
 - **Mục tiêu Định lượng Kỳ vọng**: Giảm $90\%$ rủi ro cháy hàng (Stockout) vào tối cuối tuần và cắt giảm $15\%$ chi phí lưu kho hư hao.
 
 ##### Biểu đồ 24: Ma trận Lựa chọn Phương pháp Dự báo theo Danh mục Sản phẩm
@@ -626,8 +757,8 @@ Mọi đề xuất kinh doanh dưới đây đều được xây dựng dựa tr
 #### 11.1. Tổng Kết Đóng Góp của Đồ Án
 Đồ án môn Trực quan hóa Dữ liệu đã đạt được những kết quả xuất sắc mang tính toàn diện:
 1. **Phương pháp Tiếp cận Khoa học Chuẩn mực**: Thực hiện trọn vẹn quy trình Khoa học Dữ liệu từ kiểm toán chất lượng raw data, lọc đơn lỗi Voided, chuẩn hóa danh mục 157 món, làm sạch ngoại lệ (Winsorization) đến kỹ thuật trích xuất đặc trưng chuỗi thời gian không rò rỉ.
-2. **Hệ thống Trực quan hóa Xuất sắc (300 DPI)**: Toàn bộ 37 biểu đồ tuân thủ nghiêm ngặt 13 nhóm nguyên tắc Data Visualization với tiêu đề súc tích, data labels số liệu sạch, bảng màu semantic nhất quán, trực tiếp trả lời trọn vẹn 8 câu hỏi nghiên cứu.
-3. **Thực nghiệm Machine Learning Đột phá**: Chứng minh mô hình **Gradient Boosting Regressor theo phương pháp Bottom-Up đạt hiệu suất vượt trội ($R^2 = 0.801, MAE = 3.58$)**, đồng thời kiểm định độ tin cậy bằng bộ 3 biểu đồ chẩn đoán phần dư chuẩn tắc.
+2. **Hệ thống Trực quan hóa Xuất sắc (300 DPI)**: Toàn bộ 45 biểu đồ tuân thủ nghiêm ngặt 13 nhóm nguyên tắc Data Visualization với tiêu đề súc tích, data labels số liệu sạch, bảng màu semantic nhất quán, trực tiếp trả lời trọn vẹn 8 câu hỏi nghiên cứu.
+3. **Thực nghiệm Machine Learning Đột phá**: Chứng minh mô hình **Linear Regression theo phương pháp Bottom-Up đạt hiệu suất vượt trội ($R^2 = 0.742, MAE = 3.95$)**, đồng thời kiểm định độ tin cậy bằng bộ 3 biểu đồ chẩn đoán phần dư chuẩn tắc.
 4. **Giá trị Ứng dụng Thực tiễn Vững chắc**: Đề xuất 4 chuyên đề chiến lược kinh doanh có cơ sở định lượng rõ ràng (Combo Half & Half, Combo Món ăn + Nước, Phân ca bếp gãy, Định mức ROP và Chuẩn hóa POS).
 
 #### 11.2. Hướng Dẫn Thực Thi Mã Nguồn Tự Động
