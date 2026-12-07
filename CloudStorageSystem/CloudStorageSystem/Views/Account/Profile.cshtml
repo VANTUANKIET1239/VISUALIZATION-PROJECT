@@ -1,0 +1,11 @@
+@model UserAccount
+@{ ViewData["Title"] = "User profile"; }
+<div class="page-heading"><div><h1>User profile</h1><p>Manage your workspace display name.</p></div></div>
+<section class="panel panel-pad account-card profile-card">
+    <dl class="info-list"><dt>Email address</dt><dd>@Model.Email</dd><dt>Account ID</dt><dd class="word-break">@Model.Id</dd><dt>Email verification</dt><dd>@(Model.EmailConfirmedAt is null ? "Pending" : "Verified")</dd><dt>Role</dt><dd>@(Model.IsAdministrator ? "Administrator" : "User")</dd></dl>
+    <form asp-action="Profile" method="post">
+        <div asp-validation-summary="All" class="text-danger"></div>
+        <div class="field"><label for="DisplayName">Display name</label><input class="form-control" id="DisplayName" name="DisplayName" maxlength="80" value="@Model.Name" required></div>
+        <button class="btn btn-primary" type="submit">Save profile</button>
+    </form>
+</section>

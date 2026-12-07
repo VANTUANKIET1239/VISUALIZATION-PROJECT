@@ -1,0 +1,34 @@
+@model IReadOnlyList<ExperimentReport>
+@{ ViewData["Title"] = "Storage comparison"; }
+<div class="page-heading"><div><h1>Storage comparison</h1><p>Compare Supabase Object Storage with file operations on the application host.</p></div><a class="btn btn-primary" asp-action="Performance">Run a comparison</a></div>
+<section class="panel panel-pad mb-3"><h2>Measured runs</h2>
+@if (Model.Count == 0)
+{
+    <div class="empty"><strong>No comparison measurements yet</strong><p>Enable the local file system option when configuring a benchmark.</p></div>
+}
+else
+{
+    @foreach (var report in Model)
+    {
+        var metrics = BenchmarkMath.Aggregate(report.Measurements);
+        <details class="comparison-run"><summary><strong>@report.Description</strong><span>@Display.Time(report.StartedAt)</span></summary>
+        <div class="table-responsive mt-3"><table class="table"><thead><tr><th>Environment</th><th>Operation</th><th>KiB</th><th>Mean ms</th><th>MiB/s</th><th>Success %</th><th>Integrity %</th></tr></thead><tbody>
+        @foreach (var row in metrics)
+        { <tr><td>@row.Target</td><td>@row.Operation</td><td>@row.SizeKiB</td><td>@Display.Number(row.Mean)</td><td>@Display.Number(row.Throughput)</td><td>@Display.Number(row.SuccessRate)</td><td>@Display.Number(row.IntegrityRate)</td></tr> }
+        </tbody></table></div><a asp-action="Run" asp-route-id="@report.Id">View full report and charts</a></details>
+    }
+}
+</section>
+<section class="panel panel-pad"><h2>Architectural comparison</h2>
+<div class="table-responsive mt-3"><table class="table align-middle"><thead><tr><th scope="col">Dimension</th><th scope="col">Supabase Object Storage</th><th scope="col">Local file system</th></tr></thead><tbody>
+    <tr><th scope="row">Access</th><td>HTTPS Storage API, public or signed URL</td><td>OS file handles, paths, and system calls</td></tr>
+    <tr><th scope="row">Organization</th><td>Buckets and object-key prefixes</td><td>Hierarchical directories and files</td></tr>
+    <tr><th scope="row">Metadata</th><td>Owner, key, MIME, timestamps, and object metadata</td><td>File attributes, timestamps, and permissions</td></tr>
+    <tr><th scope="row">Scale</th><td>Managed remote capacity subject to provider quotas</td><td>Host or mounted volume capacity</td></tr>
+    <tr><th scope="row">Security</th><td>User JWT, RLS, bucket visibility, expiring signed links</td><td>OS identity, ACLs, host isolation</td></tr>
+    <tr><th scope="row">Network</th><td>Depends on connectivity, region, and provider routing</td><td>Local volumes remain usable without Internet access</td></tr>
+    <tr><th scope="row">Cost</th><td>Plan, retained bytes, and network transfer</td><td>Provisioned disk, host operation, backups, and maintenance</td></tr>
+    <tr><th scope="row">Use cases</th><td>Distributed file sharing, remote archives, application assets</td><td>Low-latency scratch space and host-local processing</td></tr>
+</tbody></table></div>
+<p class="text-body-secondary mb-0">The same fixtures and transfer definitions are used for both targets. Network time is included in cloud observations and the OS cache can affect local measurements. The experiment measures one environment and workload. Scalability, durability, and other providers require separate studies.</p>
+</section>

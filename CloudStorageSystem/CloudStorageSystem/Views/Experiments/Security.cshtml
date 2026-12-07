@@ -1,0 +1,18 @@
+@model SecurityCase[]
+@{ ViewData["Title"] = "Security testing"; }
+<div class="page-heading"><div><h1>Security testing</h1><p>Evaluate file validation, Supabase RLS, signed links, and browser access controls.</p></div>
+    <form asp-action="StartSecurity" method="post"><button class="btn btn-primary" type="submit">Run security checks</button></form>
+</div>
+@if (ViewData["LiveEnabled"] is not true)
+{
+    <div class="setup-notice"><div class="setup-icon" aria-hidden="true">◇</div><div><strong>Live checks are disabled</strong><p>The run will execute local validators and record missing live prerequisites as skipped.</p></div></div>
+}
+<section class="panel panel-pad">
+    <div class="section-heading"><div><h2>Test cases</h2><p>Cloud cases use only temporary fixtures and dedicated accounts.</p></div></div>
+    <div class="table-responsive"><table class="table align-middle"><thead><tr><th>ID</th><th>Scenario</th><th>Expected</th></tr></thead><tbody>
+        @for (var index = 0; index < Model.Length; index++)
+        {
+            <tr><td><code>TC@((index + 1).ToString("D2"))</code></td><td>@Model[index].Description</td><td>@Model[index].Expectation</td></tr>
+        }
+    </tbody></table></div>
+</section>

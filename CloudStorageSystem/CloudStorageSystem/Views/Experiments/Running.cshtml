@@ -1,0 +1,13 @@
+@model JobProgress
+@{ ViewData["Title"] = "Experiment progress"; }
+<div class="page-heading"><div><h1>@Model.Kind experiment</h1><p>Review progress while the runner processes its fixtures.</p></div><a class="btn btn-outline-secondary" asp-action="Index">Experiment history</a></div>
+<section class="panel panel-pad" data-job-url="@Url.Action("Progress", new { id = Model.Id })" data-job-finished="@Model.Finished.ToString().ToLowerInvariant()">
+    <h2 data-job-status role="status">@Model.Status</h2>
+    <progress class="job-progress" value="@Model.Completed" max="@Math.Max(1, Model.Total)" data-job-meter aria-label="Experiment progress"></progress>
+    <p data-job-count>@Model.Completed of @Model.Total</p>
+    <p class="text-danger" data-job-error>@Model.Error</p>
+    @if (!Model.Finished)
+    {
+        <form asp-action="Cancel" asp-route-id="@Model.Id" method="post"><button type="submit" class="btn btn-outline-danger">Cancel run</button></form>
+    }
+</section>

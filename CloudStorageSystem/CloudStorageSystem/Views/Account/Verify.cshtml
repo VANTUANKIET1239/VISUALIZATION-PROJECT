@@ -1,0 +1,11 @@
+@model VerificationInput
+@{ ViewData["Title"] = "Email verification"; }
+<section class="panel panel-pad account-card">
+    <div class="page-heading"><div><h1>@(Model.Type == "recovery" ? "Continue to password reset" : "Confirm your email")</h1><p>Continue to verify the link you received.</p></div></div>
+    <form asp-action="Verify" method="post" data-email-verify>
+        <input type="hidden" name="type" value="@Model.Type">
+        <input type="hidden" name="token_hash">
+        <button class="btn btn-primary" type="submit">Continue</button>
+        <noscript><p>Enable JavaScript to submit the verification link.</p></noscript>
+    </form>
+</section>

@@ -1,0 +1,9 @@
+# Authentication and authorization
+
+Supabase Auth performs registration, login, email verification, recovery, password updates, and profile updates. The browser receives a Secure, HttpOnly, SameSite=Lax host-only cookie with a protected opaque session lookup ID and minimal claims. Tokens are kept in the process. Refresh is serialized per session. The normal browser session is capped at 12 hours and recovery sessions at 10 minutes. Recovery identity is scoped to password reset. Logout removes the local session and requests a local-scope cloud sign-out.
+
+`app_metadata.role=administrator` supplies the trusted app role. Ordinary users manage their own objects and profile. Administrators can also access experiments, comparison, history, and bucket information. Their Storage access still uses their own token. The app updates role data on token refresh. Review revocation and session lifetime when immediate demotion is needed.
+
+The API verifies signature, issuer, audience, expiry, subject, and role with project JWKS. `AuthServer` mode verifies credentials at Auth `/user` before trusting token claims. Anonymous accounts are rejected. The API scheme accepts Bearer credentials. MVC state changes require a valid anti-forgery token.
+
+Private responses use `Cache-Control: no-store`. Anyone holding a valid share URL can open it. CloudLab protects the upstream Supabase capability with a time-limited application grant and fetches the upstream file using a unique cache nonce. Request logging uses correlation ID, endpoint, method, status, and timing. Configure reverse proxies to avoid recording query strings on verification and share routes, passwords, tokens, and sensitive payloads. [Supabase JWT documentation](https://supabase.com/docs/guides/auth/jwts) · [Signed URLs and CDN caching](https://supabase.com/docs/guides/storage/cdn/smart-cdn)

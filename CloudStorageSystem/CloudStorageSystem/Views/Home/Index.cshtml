@@ -1,0 +1,96 @@
+@model DashboardView
+@{
+    ViewData["Title"] = "Dashboard";
+    var signedIn = User.HasClaim(BrowserSessions.ModeClaim, BrowserSessions.Interactive);
+    var configured = ViewData["Configured"] is true;
+    var ready = Model.Buckets.Where(status => status.Connected).ToArray();
+    var hasStats = ready.Length > 0;
+    var stats = new[] {
+        ("Accessible objects", hasStats ? Model.Objects.Count.ToString("N0") : "—", "▦"),
+        ("Accessible storage", hasStats ? Display.Bytes(Model.Objects.Sum(item => item.Size)) : "—", "◫"),
+        ("Public objects", ready.FirstOrDefault(status => status.Bucket.Public)?.Objects?.ToString("N0") ?? "—", "◎"),
+        ("Private objects", ready.FirstOrDefault(status => !status.Bucket.Public)?.Objects?.ToString("N0") ?? "—", "◇")
+    };
+    var categories = Model.Objects.GroupBy(item => item.Category).OrderBy(group => group.Key).ToArray();
+}
+<div class="page-heading dashboard-heading">
+    <div><h1>Storage overview</h1><p>Manage your objects across public and private buckets.</p></div>
+    <a class="btn btn-primary" asp-controller="@(signedIn ? "Storage" : "Account")" asp-action="@(signedIn ? "Upload" : "Login")">@(signedIn ? "↑ Upload files" : "Sign in to workspace")</a>
+</div>
+@if (!configured)
+{
+    <div class="setup-notice" role="status">
+        <div class="setup-icon" aria-hidden="true">◇</div>
+        <div><strong>Connect your Supabase project</strong><p>Configure the project URL and publishable key to verify bucket access and start uploading.</p></div>
+    </div>
+}
+<div class="stats-grid">
+@foreach (var stat in stats)
+{
+    <section class="panel stat"><span class="stat-icon" aria-hidden="true">@stat.Item3</span><div>@stat.Item1</div><strong>@stat.Item2</strong></section>
+}
+</div>
+@if (hasStats && (ready.Length != Model.Buckets.Count || ready.Any(status => status.Partial)))
+{
+    <p class="text-body-secondary small mt-2">Totals cover connected buckets and objects within the listing limit.</p>
+}
+<div class="dashboard-grid">
+    <section class="panel panel-pad">
+        <div class="section-heading"><div><h2>Storage buckets</h2><p>Connection and access for this workspace</p></div></div>
+        <div class="bucket-list">
+        @foreach (var status in Model.Buckets)
+        {
+            <div class="bucket-row">
+                <span class="folder-mark @(status.Bucket.Public ? "public" : "private")" aria-hidden="true">@(status.Bucket.Public ? "◎" : "◫")</span>
+                <div class="bucket-main"><strong>@status.Bucket.Name</strong><span>@status.Message</span></div>
+                <span class="state @(status.Connected ? "good" : "idle")">@(status.Connected ? "Connected" : configured && signedIn ? "Unavailable" : "Unverified")</span>
+            </div>
+        }
+        </div>
+    </section>
+    <section class="panel panel-pad">
+        <div class="section-heading"><div><h2>Storage usage</h2><p>Accessible bytes by bucket</p></div></div>
+        @if (Model.Objects.Count > 0)
+        {
+            <div class="chart-box compact"><canvas role="img" aria-label="Accessible bytes by bucket" data-chart="@JsonSerializer.Serialize(new { type = "doughnut", labels = ready.Select(x => x.Bucket.Name), values = ready.Select(x => Math.Round((x.Bytes ?? 0) / 1024d, 2)), unit = "KiB" })"></canvas></div>
+        }
+        else
+        {
+            <div class="empty compact-empty"><span aria-hidden="true">◴</span><strong>No usage data yet</strong><p>Accessible files will appear here.</p></div>
+        }
+    </section>
+    <section class="panel panel-pad">
+        <div class="section-heading"><div><h2>Recent uploads</h2><p>Latest objects available to your account</p></div></div>
+        @if (Model.Objects.Count == 0)
+        {
+            <div class="empty"><span aria-hidden="true">↑</span><strong>No uploads to show</strong><p>Your latest files will appear here.</p></div>
+        }
+        else
+        {
+            <div class="table-responsive"><table class="table align-middle"><thead><tr><th>File</th><th>Bucket</th><th>Size</th><th>Created</th></tr></thead><tbody>
+                @foreach (var item in Model.Objects.OrderByDescending(item => item.CreatedAt).Take(6))
+                {
+                    <tr><td><a asp-controller="Storage" asp-action="Preview" asp-route-bucket="@item.Bucket.Name" asp-route-key="@item.Key">@item.Filename</a></td><td>@item.Bucket.Name</td><td>@Display.Bytes(item.Size)</td><td>@Display.Time(item.CreatedAt)</td></tr>
+                }
+            </tbody></table></div>
+        }
+    </section>
+    <section class="panel panel-pad">
+        <div class="section-heading"><div><h2>File types</h2><p>Object count by category</p></div></div>
+        @if (categories.Length > 0)
+        {
+            <div class="chart-box compact"><canvas role="img" aria-label="Object count by category" data-chart="@JsonSerializer.Serialize(new { type = "doughnut", labels = categories.Select(x => x.Key), values = categories.Select(x => x.Count()) })"></canvas></div>
+        }
+        else { <div class="empty compact-empty"><span aria-hidden="true">▥</span><strong>No files to chart</strong></div> }
+    </section>
+</div>
+@if (User.IsInRole(BrowserSessions.AdminPolicy))
+{
+    <section class="panel panel-pad mt-3"><div class="section-heading"><div><h2>Recent benchmarks</h2></div><a asp-controller="Experiments" asp-action="Index">Experiment history</a></div>
+        @if (Model.Recent.Count == 0) { <div class="empty"><strong>No benchmarks have been run</strong><a asp-controller="Experiments" asp-action="Performance">Configure a benchmark</a></div> }
+        else
+        {
+            <div class="bucket-list">@foreach (var report in Model.Recent) { <div class="bucket-row"><div class="bucket-main"><a asp-controller="Experiments" asp-action="Run" asp-route-id="@report.Id">@report.Description</a><span>@Display.Time(report.StartedAt)</span></div><span class="state">@report.Status</span></div> }</div>
+        }
+    </section>
+}

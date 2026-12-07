@@ -1,0 +1,33 @@
+@model AccountInput
+@{
+    var action = (string)ViewData["Action"]!;
+    var reset = action == "ForgotPassword";
+    var resend = action == "ResendConfirmation";
+    var register = action == "Register";
+    var emailOnly = reset || resend;
+    var title = register ? "Create your account" : reset ? "Reset your password" : resend ? "Resend confirmation email" : "Sign in to CloudLab";
+    ViewData["Title"] = register ? "Register" : reset ? "Account recovery" : resend ? "Email confirmation" : "Sign in";
+}
+<section class="panel panel-pad account-card">
+    <div class="page-heading"><div><h1>@title</h1><p>@(emailOnly ? "Enter the email address associated with your account." : "Use your email to access the storage workspace.")</p></div></div>
+    @if (ViewData["Configured"] is not true) { <div class="alert alert-warning">The workspace needs Supabase configuration before account actions can succeed.</div> }
+    <form asp-action="@action" method="post">
+        <div asp-validation-summary="All" class="text-danger"></div>
+        <div class="field"><label asp-for="Email">Email address</label><input class="form-control" asp-for="Email" type="email" autocomplete="email" required></div>
+        @if (!emailOnly)
+        {
+            <div class="field"><label for="Password">Password</label><input id="Password" name="Password" class="form-control" type="password" autocomplete="@(register ? "new-password" : "current-password")" maxlength="128" required></div>
+        }
+        @if (!register && !emailOnly) { <input asp-for="ReturnUrl" type="hidden"> }
+        <button class="btn btn-primary w-100" type="submit">@(register ? "Create account" : reset ? "Send recovery email" : resend ? "Send confirmation email" : "Sign in")</button>
+    </form>
+    <div class="account-links">
+        @if (register || emailOnly) { <a asp-action="Login">Back to sign in</a> }
+        else
+        {
+            <a asp-action="Register">Create an account</a>
+            <a asp-action="ForgotPassword">Forgot password?</a>
+            <a asp-action="ResendConfirmation">Resend confirmation email</a>
+        }
+    </div>
+</section>

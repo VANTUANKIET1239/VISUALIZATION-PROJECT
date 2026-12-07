@@ -1,0 +1,21 @@
+@model string
+@{ Layout = null; }
+<!doctype html>
+<html lang="en" data-bs-theme="light">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Request status · CloudLab</title>
+    <link rel="stylesheet" href="/css/site.css">
+    <script src="/js/theme.js"></script>
+</head>
+<body>
+<main class="workspace">
+    <section class="panel panel-pad account-card">
+        <div class="page-heading"><div><h1>Request could not be completed</h1><p>@Model</p></div></div>
+        <p>Reference <code>@Context.TraceIdentifier</code></p>
+        <a href="/">Back to dashboard</a>
+    </section>
+</main>
+</body>
+</html>

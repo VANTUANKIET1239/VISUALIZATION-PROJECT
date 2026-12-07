@@ -1,0 +1,22 @@
+@model ObjectInfo
+@{
+    ViewData["Title"] = "File preview";
+    var media = Url.Action("Media", new { bucket = Model.Bucket.Name, key = Model.Key });
+}
+<div class="page-heading"><div><h1 class="word-break">@Model.Filename</h1><p>@Model.Bucket.Name · @Display.Bytes(Model.Size) · @Display.Time(Model.CreatedAt)</p></div>
+    <a class="btn btn-primary" asp-action="Download" asp-route-bucket="@Model.Bucket.Name" asp-route-key="@Model.Key">Download</a>
+</div>
+<section class="panel panel-pad preview-panel">
+    @if (Model.ContentType == "application/json")
+    { <pre aria-label="Formatted JSON">@ViewData["Json"]</pre> }
+    else if (Model.ContentType == "application/pdf")
+    {
+        <iframe src="@media" title="PDF preview"></iframe>
+        <p class="mt-2"><a href="@media" target="_blank" rel="noopener noreferrer">Open PDF in a new tab</a></p>
+    }
+    else if (Model.Category == "images")
+    { <img src="@media" alt="@Model.Filename" class="preview-image"> }
+    else
+    { <div class="empty"><strong>Preview unavailable for this content type</strong></div> }
+</section>
+<dl class="panel panel-pad info-list mt-3"><dt>Object key</dt><dd class="word-break"><code>@Model.Key</code></dd><dt>Content type</dt><dd>@Model.ContentType</dd><dt>Access</dt><dd>@(Model.Bucket.Public ? "Public" : "Private")</dd></dl>

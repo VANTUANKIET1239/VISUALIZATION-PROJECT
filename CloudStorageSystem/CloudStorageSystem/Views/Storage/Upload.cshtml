@@ -1,0 +1,39 @@
+@model IReadOnlyList<UploadOutcome>
+@{
+    ViewData["Title"] = "Upload files";
+    var options = (StorageOptions)ViewData["Rules"]!;
+    var buckets = (IReadOnlyList<Bucket>)ViewData["Buckets"]!;
+}
+<div class="page-heading"><div><h1>Upload files</h1><p>Add images, documents, or structured data to your workspace.</p></div></div>
+<section class="panel panel-pad">
+    <form asp-action="Upload" method="post" enctype="multipart/form-data" data-upload>
+        <div class="field constrained"><label for="bucket">Destination bucket</label><select class="form-select" id="bucket" name="bucket">
+            @foreach (var bucket in buckets) { <option value="@bucket.Name" data-public="@bucket.Public.ToString().ToLowerInvariant()" selected="@(bucket.Name == (string?)ViewData["Selected"])">@bucket.Name (@(bucket.Public ? "public" : "private"))</option> }
+        </select></div>
+        <p class="small text-body-secondary">Files in the public bucket can be opened by anyone with their public URLs.</p>
+        <label for="files" class="drop-zone" data-drop>
+            <span class="folder-mark public" aria-hidden="true">↑</span>
+            <strong>Choose files or drop them here</strong>
+            <span>Up to 10 files · @options.MaxFileSizeMB MiB each · @string.Join(", ", options.AllowedExtensions)</span>
+            <input class="form-control" id="files" name="files" type="file" accept="@string.Join(",", options.AllowedExtensions)" multiple required>
+            <span class="word-break" data-file-names></span>
+        </label>
+        <div class="upload-controls"><button class="btn btn-primary" type="submit">Upload files</button><progress value="0" max="100" data-upload-progress hidden aria-label="Upload progress"></progress><span data-upload-status role="status"></span></div>
+    </form>
+</section>
+<section class="panel panel-pad mt-3" data-upload-results @(Model.Count == 0 ? "hidden" : "")>
+    <h2>Upload results</h2>
+    <div data-result-list>
+        @foreach (var outcome in Model)
+        {
+            <article class="upload-result">
+                <strong>@outcome.Filename</strong>
+                @if (outcome.Object is ObjectInfo item)
+                {
+                    <span>Uploaded · @item.Bucket.Name · @(item.Bucket.Public ? "Public" : "Private") · @item.ContentType · @Display.Bytes(item.Size) · @Display.Time(item.CreatedAt)</span><code class="word-break">@item.Key</code>
+                }
+                else { <span class="text-danger">@outcome.Error</span> }
+            </article>
+        }
+    </div>
+</section>

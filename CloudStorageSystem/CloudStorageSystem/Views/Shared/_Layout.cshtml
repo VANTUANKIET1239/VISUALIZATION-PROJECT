@@ -1,0 +1,76 @@
+@{
+    var interactive = User.HasClaim(BrowserSessions.ModeClaim, BrowserSessions.Interactive);
+    var administrator = User.IsInRole(BrowserSessions.AdminPolicy);
+    var session = Context.Items[BrowserCookieEvents.CurrentSessionKey] as AuthSession;
+    var name = interactive ? session?.User.Name ?? session?.User.Email ?? "Account" : "Guest";
+    var path = Context.Request.Path.Value ?? "/";
+    string Active(string intended) => path.Equals(intended, StringComparison.OrdinalIgnoreCase) ? "current" : "";
+    string BucketActive(string access) => path.Equals("/Storage", StringComparison.OrdinalIgnoreCase) &&
+        Context.Request.Query["access"] == access ? "current" : "";
+}
+<!doctype html>
+<html lang="en" data-bs-theme="light">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>@ViewData["Title"] · CloudLab</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB" crossorigin="anonymous">
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true">
+    <script src="~/js/theme.js" asp-append-version="true"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js" integrity="sha384-jb8JQMbMoBUzgWatfe6COACi2ljcDdZQ2OxczGA3bGNeWe+6DChMTBJemed7ZnvJ" crossorigin="anonymous"></script>
+    <script defer src="~/js/site.js" asp-append-version="true"></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="shell">
+    <aside class="sidebar" id="sidebar" aria-label="Primary navigation">
+        <a class="brand" asp-controller="Home" asp-action="Index"><span class="brand-mark" aria-hidden="true">◈</span><span>CloudLab<small>Object storage</small></span></a>
+        <nav class="side-nav">
+            <span class="nav-label">Workspace</span>
+            <a class="@Active("/")" asp-controller="Home" asp-action="Index"><span aria-hidden="true">▦</span>Dashboard</a>
+            <a class="@BucketActive("public")" asp-controller="Storage" asp-action="Index" asp-route-access="public"><span aria-hidden="true">◎</span>Public Storage</a>
+            <a class="@BucketActive("private")" asp-controller="Storage" asp-action="Index" asp-route-access="private"><span aria-hidden="true">◫</span>Private Storage</a>
+            <a class="@Active("/Storage/Upload")" asp-controller="Storage" asp-action="Upload"><span aria-hidden="true">↑</span>Upload Files</a>
+            @if (administrator)
+            {
+                <span class="nav-label">Experiments</span>
+                <a class="@Active("/Benchmark")" asp-controller="Experiments" asp-action="Performance"><span aria-hidden="true">◴</span>Performance Testing</a>
+                <a class="@Active("/Security")" asp-controller="Experiments" asp-action="Security"><span aria-hidden="true">◇</span>Security Testing</a>
+                <a class="@Active("/Comparison")" asp-controller="Experiments" asp-action="Comparison"><span aria-hidden="true">⇄</span>Storage Comparison</a>
+                <a class="@(path.StartsWith("/Experiments", StringComparison.OrdinalIgnoreCase) ? "current" : "")" asp-controller="Experiments" asp-action="Index"><span aria-hidden="true">≡</span>Experiment History</a>
+            }
+            <span class="nav-label">Resources</span>
+            <a href="/swagger/index.html"><span aria-hidden="true">⌘</span>API Documentation</a>
+            @if (interactive) { <a class="@Active("/Account/Profile")" asp-controller="Account" asp-action="Profile"><span aria-hidden="true">◉</span>User Profile</a> }
+        </nav>
+        <div class="side-footer"><span class="side-dot"></span> ASP.NET Core · Supabase</div>
+    </aside>
+    <div class="body-column">
+        <header class="topbar">
+            <button class="icon-button nav-toggle" type="button" data-menu aria-controls="sidebar" aria-expanded="false" aria-label="Toggle navigation">☰</button>
+            <div class="breadcrumb-text">Workspace <span aria-hidden="true">/</span> <strong>@ViewData["Title"]</strong></div>
+            <div class="top-actions">
+                <button class="icon-button" type="button" data-theme aria-label="Toggle color theme" title="Toggle color theme">◐</button>
+                @if (interactive)
+                {
+                    <details class="account-menu">
+                        <summary><span class="avatar" aria-hidden="true">@(name.Length > 0 ? char.ToUpperInvariant(name[0]) : 'U')</span><span class="account-name">@name</span></summary>
+                        <div class="account-popover">
+                            <a asp-controller="Account" asp-action="Profile">My profile</a>
+                            <form asp-controller="Account" asp-action="Logout" method="post"><button type="submit">Sign out</button></form>
+                        </div>
+                    </details>
+                }
+                else { <a class="btn btn-outline-secondary btn-sm" asp-controller="Account" asp-action="Login">Sign in</a> }
+            </div>
+        </header>
+        <main id="main" class="workspace">
+            @if (TempData["Notice"] is string notice) { <div class="alert alert-success" role="status">@notice</div> }
+            @if (TempData["Warning"] is string warning) { <div class="alert alert-warning" role="alert">@warning</div> }
+            @RenderBody()
+        </main>
+        <footer class="main-footer"><span>CloudLab</span><span>Cloud Computing · University Project</span></footer>
+    </div>
+</div>
+</body>
+</html>

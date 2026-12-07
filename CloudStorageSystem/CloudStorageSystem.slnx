@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="CloudStorageSystem/CloudStorageSystem.csproj" />
+  <Project Path="CloudStorageSystem.Tests/CloudStorageSystem.Tests.csproj" />
+</Solution>

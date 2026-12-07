@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Korean Restaurant Business & Operations Intelligence | Executive Dashboard</title>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <!-- Apache ECharts CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+  <!-- Stylesheet -->
+  <link rel="stylesheet" href="styles.css?v=3">
+</head>
+<body>
+  <div class="dashboard-app">
+    <!-- Top Global Header -->
+    <header class="app-header">
+      <div class="brand-area">
+        <div class="brand-badge">STORE INTELLIGENCE</div>
+        <h1 class="brand-title">KOREAN RESTAURANT BUSINESS & OPERATIONS INTELLIGENCE</h1>
+      </div>
+
+      <!-- Context Filters & Manager Meta -->
+      <div class="header-meta">
+        <div class="meta-item">
+          <span class="meta-label">Chu kỳ:</span>
+          <span class="meta-val">26/06 – 30/12/2023 (188 ngày)</span>
+        </div>
+        <div class="meta-item filter-tag">
+          <span class="meta-label">Kênh:</span>
+          <span class="meta-val">Tất cả (O2O)</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-badge-role">STORE MANAGER DASHBOARD</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- MAIN VIEW CONTAINER (STRICT 100VH - ZERO VERTICAL SCROLL) -->
+    <main class="view-container">
+      
+      <!-- ROW 0: 4 KPI CARDS -->
+      <section class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-title">TỔNG DOANH THU THỰC (NET SALES)</div>
+          <div class="kpi-value" id="kpi-sales">$318.8K</div>
+          <div class="kpi-subtitle">Tổng tiền hàng gộp: $341.2K (188 ngày)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-title">TỔNG ĐƠN HOÀN TẤT (ORDERS)</div>
+          <div class="kpi-value" id="kpi-orders">7,897</div>
+          <div class="kpi-subtitle">41.9 đơn/ngày | 16,848 món ăn sạch</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-title">GIÁ TRỊ TRUNG BÌNH ĐƠN (AOV)</div>
+          <div class="kpi-value" id="kpi-aov">$40.38</div>
+          <div class="kpi-subtitle">Đơn có nước đạt <span class="text-green font-bold">$46.95</span> (+22.0%)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-title">LƯỢT KHÁCH GHÉ THĂM (TRAFFIC)</div>
+          <div class="kpi-value" id="kpi-visits">43,479</div>
+          <div class="kpi-subtitle">11,418 khách duy nhất | 231.2 lượt/ngày</div>
+        </div>
+      </section>
+
+      <!-- 3 TIERS x 3 COLUMNS CHARTS GRID (9 CHARTS) -->
+      <section class="charts-grid">
+        
+        <!-- ================================================================ -->
+        <!-- TIER 1: BUSINESS HEALTH & SALES BEHAVIOR                        -->
+        <!-- ================================================================ -->
+
+        <!-- Chart 1: Revenue by Category -->
+        <div class="chart-card">
+          <div class="chart-header">
+            <span class="chart-title">Cơ Cấu Doanh Thu Theo Danh Mục</span>
+          </div>
+          <div id="chart-cat-revenue" class="chart-body"></div>
+        </div>
+
+        <!-- Chart 2: Top Products -->
+        <div class="chart-card">
+          <div class="chart-header">
+            <span class="chart-title">Top 6 Món Ăn Bán Chạy Nhất (Net Sales)</span>
+          </div>
+          <div id="chart-top-items" class="chart-body"></div>
+        </div>
+
+        <!-- Chart 3: Channel Performance -->
+        <div class="chart-card">
+          <div class="chart-header">
+            <span class="chart-title">Hiệu Quả Kênh Bán Hàng & AOV</span>
+          </div>
+          <div id="chart-channel-perf" class="chart-body"></div>
+        </div>
+
+        <!-- ================================================================ -->
+        <!-- TIER 2: CUSTOMER DEMAND & OPERATIONAL FRICTION                  -->
+        <!-- ================================================================ -->
+
+        <!-- Chart 4: Drink Attachment -->
+        <div class="chart-card">
+          <div class="chart-header">
+            <span class="chart-title">Tỷ Lệ Kèm Nước & AOV</span>
+          </div>
+          <div id="chart-drink-attachment" class="chart-body"></div>
+        </div>
+
+        <!-- Chart 5: Hourly Demand Pattern -->
+        <div class="chart-card">
+          <div class="chart-header">
+            <span class="chart-title">Phân Bổ Nhu Cầu Bán Hàng Theo Khung Giờ</span>
+          </div>
+          <div id="chart-hourly-demand" class="chart-body"></div>
+        </div>
+
+        <!-- Chart 6: Incidents by Hour & Reason (Stacked Bar Chart) -->
+        <div class="chart-card">
+          <div class="chart-header">
+            <span class="chart-title">Sự Cố Hủy / Hoàn Theo Giờ & Lý Do</span>
+          </div>
+          <div id="chart-incident-stacked" class="chart-body"></div>
+        </div>
+
+        <!-- ================================================================ -->
+        <!-- TIER 3: DEMAND FORECAST & ACTIONABLE STRATEGIES                 -->
+        <!-- ================================================================ -->
+
+        <!-- Chart 7: Actual vs Forecast Demand -->
+        <div class="chart-card">
+          <div class="chart-header">
+            <span class="chart-title">Theo Dõi Nhu Cầu: Thực Tế vs Dự Báo</span>
+          </div>
+          <div id="chart-actual-forecast" class="chart-body"></div>
+        </div>
+
+        <!-- Chart 8: 7-Day Preparation Forecast -->
+        <div class="chart-card">
+          <div class="chart-header">
+            <span class="chart-title">Đề Xuất Chuẩn Bị Sản Phẩm – 7 Ngày Tới</span>
+          </div>
+          <div id="chart-preparation-forecast" class="chart-body"></div>
+        </div>
+
+        <!-- Chart 9: Contextual Cross-Sell Opportunities -->
+        <div class="chart-card">
+          <div class="chart-header">
+            <span class="chart-title">Cơ Hội Bán Chéo Món Ăn → Đồ Uống</span>
+          </div>
+          <div id="panel-cross-sell" class="chart-body cross-sell-container">
+            <!-- Dynamically populated by app.js -->
+          </div>
+        </div>
+
+      </section>
+    </main>
+  </div>
+
+  <!-- Centralized Data Script and Unified App Logic -->
+  <script src="data.js?v=3"></script>
+  <script src="app.js?v=3"></script>
+</body>
+</html>

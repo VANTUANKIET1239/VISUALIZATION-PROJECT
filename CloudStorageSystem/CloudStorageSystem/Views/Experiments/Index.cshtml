@@ -1,0 +1,22 @@
+@model IReadOnlyList<ExperimentSummary>
+@{ ViewData["Title"] = "Experiment history"; }
+<div class="page-heading"><div><h1>Experiment history</h1><p>Open saved performance and security runs to review or export observations.</p></div><a class="btn btn-primary" asp-action="Performance">New benchmark</a></div>
+@if (ViewData["Current"] is JobProgress { Finished: false } current)
+{
+    <div class="alert alert-info">A @current.Kind.ToLowerInvariant() run is active. <a asp-action="Run" asp-route-id="@current.Id">View progress</a></div>
+}
+<section class="panel panel-pad">
+@if (Model.Count == 0)
+{
+    <div class="empty"><span aria-hidden="true">≡</span><strong>No experiments yet</strong><p>Start an experiment to collect the first observations.</p></div>
+}
+else
+{
+    <div class="table-responsive"><table class="table align-middle"><thead><tr><th>Run</th><th>Type</th><th>Started</th><th>Status</th><th>Observations</th><th>Cleanup issues</th></tr></thead><tbody>
+    @foreach (var report in Model)
+    {
+        <tr><td><a asp-action="Run" asp-route-id="@report.Id">@report.Description</a></td><td>@report.Kind</td><td>@Display.Time(report.StartedAt)</td><td>@report.Status</td><td>@report.Observations</td><td>@report.CleanupIssues</td></tr>
+    }
+    </tbody></table></div>
+}
+</section>

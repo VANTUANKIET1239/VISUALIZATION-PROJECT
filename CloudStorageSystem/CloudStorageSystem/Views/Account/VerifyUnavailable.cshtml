@@ -1,0 +1,7 @@
+@model bool
+@{ ViewData["Title"] = "Email verification"; }
+<section class="panel panel-pad account-card">
+    <div class="page-heading"><div><h1>This link is unavailable</h1><p>It may have expired or already been used. Request a new email and open its link.</p></div></div>
+    <a class="btn btn-primary" asp-action="@(Model ? "ForgotPassword" : "ResendConfirmation")">@(Model ? "Request password reset" : "Resend confirmation email")</a>
+    <div class="account-links"><a asp-action="Login">Back to sign in</a></div>
+</section>

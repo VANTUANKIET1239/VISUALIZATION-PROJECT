@@ -494,142 +494,240 @@ Biểu đồ phân tán (Scatter Plot) kết hợp đường hồi quy tuyến t
 
 ### 8. PHÂN TÍCH DỰ ĐOÁN, SO SÁNH ĐA THUẬT TOÁN & CHẨN ĐOÁN MÔ HÌNH HỒI QUY
 
-#### 8.1. Tuyển Chọn Đặc Trưng & Đối Chiếu 2 Kịch Bản (Feature Selection & Scenario Benchmarking)
+#### 8.1. Đánh Giá Mức Độ Thưa Của Dữ Liệu Giữa Hai Cấp Độ Dự Báo (Data Sparsity Analysis)
 
-Để chuẩn bị cho bài toán hồi quy dự báo sản lượng, đồ án thiết lập quy trình tuyển chọn đặc trưng tinh gọn (**Parsimonious Feature Selection**) và đối chiếu thực nghiệm giữa 2 kịch bản:
+Trước khi xây dựng các đặc trưng chuỗi thời gian và huấn luyện mô hình, một bước thẩm định chất lượng dữ liệu sống còn đối với bài toán forecasting phân cấp là **đo lường mức độ thưa (Data Sparsity)** của dữ liệu ở 2 cấp độ dự báo:
 
-##### 1. Không Gian 17 Đặc Trưng Ứng Viên Ban Đầu (Scenario 1: Full Candidate Features)
-- **Chuỗi Trễ Sản Lượng (Demand Lags)**: `lag_1`, `lag_2`, `lag_3`, `lag_4`, `lag_5`, `lag_6`, `lag_7` (7 ngày trong tuần) và `lag_14` (chu kỳ 2 tuần).
-- **Thống Kê Trượt (Rolling Statistics)**: `rolling_mean_3`, `rolling_mean_7` và `rolling_std_7`.
-- **Lưu Lượng Ngoại Sinh Có Trễ (Leakage-Free Traffic Lags)**: `visit_lag_1` ($Visits_{t-1}$), `visit_lag_7` ($Visits_{t-7}$), `unique_lag_1` ($Uniques_{t-1}$), `unique_lag_7` ($Uniques_{t-7}$).
-- **Lịch Thời Gian (Calendar Features)**: `Day_of_Week` (0-6), `Is_Weekend` (0/1).
+- **Nguyên tắc phân biệt rạch ròi**: Trên tổng số 365 ngày của năm, nhà hàng có **169 ngày thực tế mở cửa hoạt động** và 196 ngày đóng cửa hoàn toàn. Toàn bộ các tổ hợp được xây dựng nghiêm ngặt **trên các ngày mở cửa**. Tuyệt đối không tự động coi ngày đóng cửa là $Qty = 0$. Giá trị $Qty = 0$ chỉ xuất hiện khi nhà hàng đang mở cửa nhưng danh mục hoặc món ăn đó không phát sinh lượt bán.
 
-##### 2. Luận Giải Lựa Chọn Bộ 5 Đặc Trưng Cốt Lõi Triệt Tiêu Rò Rỉ Dữ Liệu (Scenario 2: Selected 5 Features)
-Đồ án quyết định tinh giản không gian đặc trưng về **5 trường cốt lõi không rò rỉ dữ liệu**:
+##### Bảng Tổng Hợp Mức Độ Thưa Dữ Liệu (Data Sparsity Summary)
+
+| Cấp Độ Dự Báo (Level) | Cấu Trúc Tổ Hợp (Combination) | Tổng Tổ Hợp Hợp Lệ (Total) | Tổ Hợp Có Bán Hàng (Sales > 0) | Tổ Hợp Không Phát Sinh (Qty = 0) | Tỷ Lệ Có Bán Hàng (%) | Tỷ Lệ Thưa Qty = 0 (%) |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: |
+| **Cấp 1 (Level 1)** | `Category × Date` (11 Nhóm × 169 Ngày) | **1,859** | **1,300** | **559** | **69.9%** | **30.1%** |
+| **Cấp 2 (Level 2)** | `Category × Item × Date` (111 Món × 169 Ngày) | **18,759** | **6,118** | **12,641** | **32.6%** | **67.4%** |
+
+> [!NOTE]
+> **Kiểm tra tính toàn vẹn (Integrity Checks)**:
+> - Cấp 1: $\text{Sales\_Positive (1,300)} + \text{Qty\_Zero (559)} = \text{Total\_Combinations (1,859)}$ (Khớp $100\%$).
+> - Cấp 2: $\text{Sales\_Positive (6,118)} + \text{Qty\_Zero (12,641)} = \text{Total\_Combinations (18,759)}$ (Khớp $100\%$).
+
+##### Biểu đồ 49: So Sánh Mức Độ Thưa của Dữ Liệu giữa Hai Cấp Độ Dự Báo (Biểu Đồ Tròn Đôi - Side-by-Side Pie Charts)
+![So Sánh Mức Độ Thưa của Dữ Liệu](pipeline/charts/49_data_sparsity_comparison.png)
+
+*Ý nghĩa phân tích & Hệ quả đối với bài toán Machine Learning*:
+1. **Sự bùng nổ độ thưa ở Cấp độ Món ăn (Level 2)**: Ở Cấp 1 (Danh mục), có tới **$69.9\%$** tổ hợp phát sinh bán hàng, độ thưa chỉ là $30.1\%$. Nhưng khi phân rã xuống Cấp 2 (Từng món ăn riêng lẻ), tỷ lệ không bán được tăng vọt lên **$67.4\%$ ($12,641$ tổ hợp mang giá trị 0)**.
+2. **Nguyên nhân gốc rễ và bài toán Zero-Inflated**: Mỗi ngày khách chỉ gọi một tập nhỏ các món ăn ưa thích trong thực đơn 111 món. Hiện tượng này tạo ra phân phối lạm phát số 0 (*Zero-Inflated Demand*), khiến các thuật toán hồi quy vi mô dễ bị kéo dự báo về mức 0 nếu không có các biến trễ chu kỳ tuần hỗ trợ.
+3. **Giá trị của chiến lược Bottom-Up**: Việc dự báo ở cấp món rồi tổng hợp Bottom-Up lên cấp danh mục giúp gộp các dòng bán hàng nhỏ lẻ, tự động triệt tiêu phần lớn số 0 và khôi phục lại tính liên tục mượt mà của chuỗi thời gian vĩ mô.
+
+---
+
+#### 8.2. Thiết Lập Quy Trình Kiểm Thử Chuỗi Thời Gian & Tuyển Chọn Đặc Trưng
+
+Để đảm bảo tính chặt chẽ tuyệt đối về phương pháp luận Machine Learning trên dữ liệu chuỗi thời gian, đồ án thiết lập quy trình phân chia dữ liệu **3 tập theo thứ tự thời gian tăng dần (Chronological Split)** và nói không với việc chia ngẫu nhiên (Random Split):
+
+##### Bảng Tổng Hợp Phân Chia Dữ Liệu Chuỗi Thời Gian (Train / Validation / Test)
+
+| Tập Dữ Liệu (Split) | Tỷ lệ (%) | Khoảng Thời Gian (Period) | Số Ngày (Dates) | Số Bản Ghi Cấp 1 (L1 Rows) | Số Bản Ghi Cấp 2 (L2 Rows) | Vai Trò & Mục Đích Sử Dụng |
+| :--- | :---: | :---: | :---: | :---: | :---: | :--- |
+| **Tập Huấn Luyện (Train)** | **70%** | **10/07/2023 → 07/11/2023** | **121 ngày** | **1,210 dòng** | **13,189 dòng** | Huấn luyện mô hình, tinh chỉnh siêu tham số qua TimeSeriesSplit CV |
+| **Tập Thẩm Định (Validation)** | **15%** | **08/11/2023 → 03/12/2023** | **26 ngày** | **260 dòng** | **2,834 dòng** | So sánh thuật toán, chọn kịch bản đặc trưng, chọn Direct vs Bottom-Up |
+| **Tập Kiểm Thử (Test)** | **15%** | **04/12/2023 → 30/12/2023** | **27 ngày** | **270 dòng** | **2,943 dòng** | Đánh giá độc lập DUY NHẤT một lần sau khi retrain trên Train + Validation |
+
+> [!IMPORTANT]
+> **Nguyên tắc phân vùng ngày thống nhất**: Tất cả các bản ghi của cùng một ngày (`Date`) đều nằm trọn vẹn trong cùng một tập dữ liệu, hoàn toàn không có tình trạng một ngày xuất hiện đồng thời ở Train và Validation/Test.
+
+##### Bảng Không Gian Đặc Trưng Theo Cấp Độ & Chiến Lược Dự Báo
+
+| Cấp Độ Dự Báo | Chiến Lược (Strategy) | Đặc Trưng Phân Loại (Categorical) | Đặc Trưng Số Học Cốt Lõi (Numerical) | Cơ Chế Tính Toán Không Rò Rỉ (No Leakage) |
+| :--- | :--- | :--- | :--- | :--- |
+| **Cấp 1 (Level 1)** | **Direct** | `Category` (One-Hot Encoded) | `lag_7`, `lag_14`, `rolling_mean_7`, `rolling_std_7`, `visit_lag_7` | Lags và Rollings (`shift(1)`) được tính riêng theo từng `Category` |
+| **Cấp 1 (Level 1)** | **Bottom-Up** | `Category`, `Item Name` | `lag_7`, `lag_14`, `rolling_mean_7`, `rolling_std_7`, `visit_lag_7` | Dự báo chi tiết ở cấp món rồi cộng gộp $\sum \hat{y}_{item}$ lên Danh mục |
+| **Cấp 2 (Level 2)** | **Direct** | `Category`, `Item Name` | `lag_7`, `lag_14`, `rolling_mean_7`, `rolling_std_7`, `visit_lag_7` | Lags và Rollings (`shift(1)`) được tính riêng theo từng `(Category, Item Name)` |
+| **Cấp 2 (Level 2)** | **Bottom-Up** | *Không áp dụng* | *Không áp dụng* | Item-level là cấp vi mô nhất trong hệ thống phân cấp thực đơn |
+
+##### Luận Giải Lựa Chọn Bộ 5 Đặc Trưng Cốt Lõi Triệt Tiêu Rò Rỉ Dữ Liệu:
 `selected_features = ['lag_7', 'lag_14', 'rolling_mean_7', 'rolling_std_7', 'visit_lag_7']`
-
-*Nguyên nhân khoa học & nghiệp vụ cho quyết định chọn lọc này*:
-1. **Triệt tiêu Rò rỉ Dữ liệu Nhìn trước (Look-Ahead Data Leakage) & Giữ Lại Tín Hiệu Ngoại Sinh Chu Kỳ**:
-   - Biến lưu lượng cùng ngày $Visits_t$ bị loại bỏ vì chỉ được chốt sổ sau khi đóng cửa ca tối, không thể có sẵn tại thời điểm dự báo ca sáng trước khi mở cửa nhà hàng.
-   - Biến `visit_lag_1` ($Visits_{t-1}$ - ngày hôm trước) bị loại bỏ vì mang tính chênh lệch chu kỳ lớn giữa ngày thường và cuối tuần (ví dụ: ngày Thứ Hai có trễ $t-1$ là Chủ Nhật – lưu lượng khách rất khác biệt, gây nhiễu phương sai).
-   - Biến ngoại sinh duy nhất được chọn lọc là **`visit_lag_7` ($Visits_{t-7}$)**: Lượt khách ghé thăm cùng ngày của tuần trước, phản ánh chính xác quy luật chu kỳ mua sắm cuối tuần/ngày thường mà không gây rò rỉ thông tin tương lai.
-2. **`lag_7` & `lag_14` (Weekly & Bi-weekly Seasonality)**: Khai thác quy luật chu kỳ tuần hoàn tự nhiên của ngành F&B. Lượng tiêu thụ của một ngày Thứ 6 chịu chi phối mạnh nhất bởi ngày Thứ 6 tuần trước và 2 tuần trước ($r > 0.80$ với Target `Qty`).
-3. **`rolling_mean_7` (Baseline Demand Level)**: Đại diện cho mức nhu cầu tiêu thụ cơ sở trượt theo tuần ($r = 0.74$), giúp làm phẳng và triệt tiêu các nhiễu trắng ngẫu nhiên trong từng ngày.
-4. **`rolling_std_7` (Demand Volatility/Uncertainty)**: Đo lường độ biến động và phương sai trượt ($r = 0.69$), cung cấp tín hiệu về mức độ rủi ro dao động để các mô hình phi tuyến tính điều chỉnh biên độ dự báo.
-5. **Lý do loại bỏ các trường còn lại**:
-   - Các trễ ngắn hạn `lag_1` đến `lag_6` làm tăng độ phức tạp và gây nhiễu chu kỳ ngày thường/cuối tuần.
-   - `unique_lag_1` và `unique_lag_7` bị loại bỏ do đa cộng tuyến rất cao ($r = 0.93$) với `visit_lag`.
-   - `Day_of_Week` và `Is_Weekend` đã được phản ánh đầy đủ thông qua `lag_7` và `visit_lag_7`.
-   - Việc thu gọn về đúng 5 đặc trưng giúp mô hình tuân thủ nguyên lý **Occam's Razor** (Parsimony): Cấu trúc tối giản, triệt tiêu Overfitting và nâng cao khả năng ứng dụng thực tế.
+1. **Triệt tiêu Rò rỉ Dữ liệu Nhìn trước (Look-Ahead Data Leakage)**: Biến lưu lượng khách cùng ngày $Visits_t$ bị loại bỏ hoàn toàn vì chỉ có sau khi đóng cửa ca tối. Biến ngoại sinh được chọn là **`visit_lag_7` ($Visits_{t-7}$)**: Lượt khách ghé thăm cùng ngày tuần trước, giữ nguyên nhịp sinh học chu kỳ cuối tuần/ngày thường mà không rò rỉ thông tin tương lai.
+2. **`lag_7` & `lag_14` (Weekly Seasonality)**: Nắm bắt chu kỳ 7 ngày và 14 ngày của ngành F&B. Lượng tiêu thụ ngày Thứ 6 phụ thuộc mạnh nhất vào Thứ 6 tuần trước và 2 tuần trước.
+3. **`rolling_mean_7` & `rolling_std_7`**: Sử dụng công thức `shift(1).rolling(7)` đại diện cho nhu cầu cơ sở và độ biến động trượt theo tuần mà không chứa sản lượng của chính ngày cần dự báo.
+4. **Mã hóa Phân loại (Categorical Encoding)**: Toàn bộ mô hình sử dụng `ColumnTransformer` kết hợp `OneHotEncoder(handle_unknown='ignore')` và `StandardScaler()` nằm trọn vẹn trong sklearn `Pipeline` để đảm bảo chỉ học phân phối trên tập Train.
 
 ##### Biểu đồ 16: Ma trận Tương quan Pearson Toàn bộ 17 Biến Ứng viên và Target Qty
 ![Ma trận Tương quan Pearson](pipeline/charts/16_feature_correlation_heatmap.png)
 
-Ma trận tương quan Pearson trên toàn bộ tập Train ($18 \times 18$) trực quan hóa rõ nét cấu trúc tương quan đa chiều:
-- **Đa cộng tuyến giữa các biến ngoại sinh**: Biến `unique_lag_1` và `visit_lag_1` đạt hệ số tương quan $r = 0.93$, tương tự `unique_lag_7` và `visit_lag_7` đạt $r = 0.92$, chứng minh quyết định loại bỏ `unique_lag` là hoàn toàn chính xác.
-- **Nhóm biến trễ chu kỳ chi phối**: `lag_7` ($r = 0.83$), `lag_14` ($r = 0.83$), `rolling_mean_7` ($r = 0.74$) và `visit_lag_7` ($r = 0.68$) thể hiện tương quan thuận vượt trội với biến mục tiêu `Qty`.
-- **Nhóm trễ ngắn hạn**: `lag_1` đến `lag_6` ($r = 0.50 - 0.54$) thể hiện động lượng ngắn hạn nhưng chứa nhiều nhiễu chu kỳ ngày trong tuần.
+Ma trận tương quan Pearson trên tập Train ($18 \times 18$) trực quan hóa rõ nét cấu trúc tương quan:
+- `lag_7` ($r = 0.83$), `lag_14` ($r = 0.83$), `rolling_mean_7` ($r = 0.74$) và `visit_lag_7` ($r = 0.68$) thể hiện tương quan thuận vượt trội với biến mục tiêu `Qty`.
+- Đa cộng tuyến rất cao giữa `unique_lag_1` và `visit_lag_1` ($r = 0.93$) khẳng định quyết định loại bỏ biến `unique_lag` là hoàn toàn đúng đắn.
 
-##### Biểu đồ 48: So Sánh Hiệu Năng Giữa 2 Kịch Bản Đặc Trưng (Full 17 Features vs Selected 5 Features)
+##### Biểu đồ 48: So Sánh Hiệu Năng Giữa 2 Kịch Bản Đặc Trưng (Full 17 Features vs Selected 5 Features) Trên Validation
 ![So Sánh 2 Kịch Bản Đặc Trưng](pipeline/charts/48_feature_selection_scenario_comparison.png)
 
-##### Bảng Đối Chiếu Thực Nghiệm Giữa 2 Kịch Bản (Scenario Comparison)
+##### Bảng Đối Chiếu Thực Nghiệm Giữa 2 Kịch Bản Trên Tập Validation
 
 | Thuật toán Hồi quy | MAE (Full 17) | MAE (Selected 5) | RMSE (Full 17) | RMSE (Selected 5) | R² Score (Full 17) | R² Score (Selected 5) | Đánh Giá Tác Động Lọc Đặc Trưng |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
-| **Linear Regression** | 4.19 | **4.09** | 7.01 | **6.92** | 0.737 | **0.736** | **Cải thiện MAE & RMSE**: Giảm 70% số biến đầu vào, loại bỏ hoàn toàn rò rỉ dữ liệu |
-| **Decision Tree** | 4.67 | 4.72 | 7.68 | 7.51 | 0.685 | **0.690** | Tăng hệ số xác định $R^2$ từ 0.685 lên 0.690 |
-| **Random Forest** | 4.12 | 4.18 | 7.23 | 7.07 | 0.733 | **0.725** | Hiệu năng ổn định vững chắc, tối ưu hóa mạnh mẽ tốc độ huấn luyện |
-| **Gradient Boosting** | 4.31 | 4.38 | 7.69 | 7.47 | 0.717 | **0.693** | Cải thiện độ ổn định và giảm thiểu Overfitting |
+| **Linear Regression** | 3.98 | **3.88** | 6.42 | **6.25** | 0.734 | **0.748** | **Cải thiện toàn diện**: Giảm 70% số biến, tăng $R^2$ thêm +1.4%, loại bỏ rò rỉ |
+| **Random Forest** | 3.92 | **3.85** | 6.49 | **6.40** | 0.728 | **0.736** | Hiệu năng ổn định vững chắc, tối ưu hóa tốc độ huấn luyện |
+| **Gradient Boosting** | 4.05 | **3.94** | 6.55 | **6.40** | 0.723 | **0.735** | Giảm thiểu Overfitting, đường hội tụ mượt mà |
+| **Decision Tree** | 4.41 | **4.31** | 7.12 | **6.91** | 0.673 | **0.692** | Tăng hệ số giải thích $R^2$ từ 0.673 lên 0.692 |
 
 ---
 
-#### 8.2. Đánh Giá & So Sánh Hiệu Năng 4 Thuật Toán Hồi Quy (Algorithm Benchmarking)
+#### 8.3. Thẩm Định & Lựa Chọn Mô Hình Tối Ưu Trên Tập Validation (Validation Benchmarking)
 
-Đồ án thực hiện huấn luyện và đánh giá đối chiếu 4 thuật toán hồi quy tiêu biểu trên tập kiểm thử độc lập (Test Set gồm 45 ngày: 16/11/2023 - 30/12/2023) với bộ 5 đặc trưng tuyển chọn không rò rỉ dữ liệu:
-1. **Linear Regression**: Mô hình hồi quy tuyến tính cơ sở (Baseline OLS).
-2. **Decision Tree Regressor**: Mô hình cây quyết định phi tuyến đơn lẻ.
-3. **Random Forest Regressor**: Mô hình tập hợp dạng đóng gói (Bagging Ensemble với 150 cây quyết định).
-4. **Gradient Boosting Regressor**: Mô hình tập hợp dạng tăng cường chuỗi (Boosting Ensemble với 100 bộ ước lượng).
+Quy trình tối ưu hóa siêu tham số được thực hiện nghiêm ngặt bằng **GridSearchCV** kết hợp **TimeSeriesSplit ($K=3$ folds)** trên tập Train, sau đó đánh giá trực tiếp trên tập Validation độc lập để chọn ra mô hình tối ưu:
 
-##### 8.2.1. Tinh Chỉnh Siêu Tham Số với GridSearchCV & TimeSeriesSplit
-Quy trình tối ưu hóa siêu tham số tự động được thực hiện qua **GridSearchCV** kết hợp **TimeSeriesSplit ($K=3$ folds)** trên tập Train:
-
-##### Bảng Cấu Hình Siêu Tham Số Tối Ưu
+##### Bảng Cấu Hình Siêu Tham Số Tối Ưu (TimeSeriesSplit CV)
 
 | Thuật toán Hồi quy | Không Gian Khảo Sát (Param Grid) | Cấu Hình Tối Ưu Tìm Được |
 | :--- | :--- | :--- |
-| **Linear Regression** | Default OLS Baseline | Standard Parameters |
-| **Decision Tree** | `max_depth`: [3, 4, 5, 6, 8]<br>`min_samples_split`: [2, 5, 10]<br>`min_samples_leaf`: [1, 2, 4] | `max_depth = 3`<br>`min_samples_split = 2`<br>`min_samples_leaf = 4` |
-| **Random Forest** | `n_estimators`: [50, 100, 150]<br>`max_depth`: [4, 6, 8, 10]<br>`min_samples_split`: [2, 5] | `n_estimators = 150`<br>`max_depth = 4`<br>`min_samples_split = 5` |
-| **Gradient Boosting** | `learning_rate`: [0.03, 0.05, 0.1]<br>`max_depth`: [3, 4, 5]<br>`n_estimators`: [50, 100, 150] | `learning_rate = 0.05`<br>`max_depth = 3`<br>`n_estimators = 100` |
+| **Linear Regression** | Default OLS Baseline + Pipeline OneHot | Standard Parameters |
+| **Decision Tree** | `max_depth`: [3, 4, 5, 6]<br>`min_samples_leaf`: [1, 2, 4] | `max_depth = 4`<br>`min_samples_leaf = 1` |
+| **Random Forest** | `n_estimators`: [50, 100]<br>`max_depth`: [4, 6, 8] | `n_estimators = 100`<br>`max_depth = 6` |
+| **Gradient Boosting** | `learning_rate`: [0.03, 0.05]<br>`max_depth`: [3, 4]<br>`n_estimators`: [50, 100] | `learning_rate = 0.05`<br>`max_depth = 4`<br>`n_estimators = 100` |
 
 ##### Biểu đồ 47: Khám Phá Không Gian Siêu Tham Số với GridSearchCV & TimeSeriesSplit (Gradient Boosting)
 ![Khám Phá Không Gian Siêu Tham Số](pipeline/charts/47_hyperparameter_tuning_gridsearch.png)
 
-##### Bảng Kết Quả Đánh Giá Tổng Hợp 4 Thuật Toán (Trên Bộ 5 Đặc Trưng Tuyển Chọn)
+##### Bảng Xếp Hạng Hiệu Năng Mô Hình Trên Tập Validation (Model Selection)
 
-| Thuật toán Hồi quy (Algorithm) | MAE (Qty) | RMSE (Qty) | sMAPE (%) | R² Score | Đánh giá Năng lực Mô hình |
-| :--- | :---: | :---: | :---: | :---: | :--- |
-| **Linear Regression** | **4.09** | **6.92** | **89.2%** | **0.736** | **Tốt nhất toàn diện (Baseline OLS vững chắc, giải thích cao)** |
-| **Random Forest Regressor** | **4.18** | **7.07** | **91.9%** | **0.725** | **Rất tốt (Ensemble Bagging 150 cây, MAE chỉ 4.18)** |
-| **Gradient Boosting Regressor** | 4.38 | 7.47 | 90.5% | 0.693 | Tốt (Mô hình tăng cường 100 cây, học sâu các biến động) |
-| **Decision Tree Regressor** | 4.72 | 7.51 | 98.7% | 0.690 | Khá (Sau khi khống chế `max_depth = 3`, `min_samples_leaf = 4`) |
+| Hạng | Thuật toán Hồi quy (Algorithm) | Cấp độ Đánh giá | Val MAE (Qty) | Val RMSE (Qty) | Val R² Score | Đánh Giá Lựa Chọn |
+| :---: | :--- | :---: | :---: | :---: | :---: | :--- |
+| **1** | **Linear Regression** | Level 1 Direct | **3.88** | **6.25** | **0.748** | **Mô hình Tối ưu Nhất Cấp 1 (RMSE thấp nhất, R² cao nhất)** |
+| 2 | **Random Forest Regressor** | Level 1 Direct | 3.85 | 6.40 | 0.736 | Xếp thứ hai (MAE thấp nhất, nhưng RMSE cao hơn LR) |
+| 3 | **Gradient Boosting Regressor** | Level 1 Direct | 3.94 | 6.40 | 0.735 | Xếp thứ ba (Học tốt các tương tác phi tuyến) |
+| 4 | **Decision Tree Regressor** | Level 1 Direct | 4.31 | 6.91 | 0.692 | Baseline phi tuyến đơn lẻ |
+| --- | **Linear Regression (Bottom-Up)** | **Level 1 Aggregated** | **3.79** | **6.07** | **0.762** | **Bottom-Up vượt trội Direct trên tập Validation** |
+| --- | **Linear Regression (Direct)** | **Level 2 Item** | **0.65** | **1.28** | **0.657** | **Mô hình Tối ưu Nhất Cấp 2 (Item Level)** |
 
-##### Biểu đồ 37: Đánh Giá & So Sánh Toàn Diện Hiệu Năng 4 Thuật Toán Hồi Quy (MAE, RMSE & R² Score)
+##### Biểu đồ 37: Đánh Giá & So Sánh Toàn Diện Hiệu Năng 4 Thuật Toán Hồi Quy (MAE, RMSE & R² Score trên Validation)
 ![Đánh Giá So Sánh 4 Thuật Toán Hồi Quy](pipeline/charts/37_algorithm_comparison_mae_rmse_bar.png)
+
+##### Bảng Đánh Giá Hiệu Năng 4 Thuật Toán Cấp Độ 2 (Item Level) Trên Tập Validation
+
+| Hạng | Thuật toán Hồi quy (Algorithm) | Cấp độ Đánh giá | Val MAE (Item Qty) | Val RMSE (Item Qty) | Val R² Score | Bottom-Up Val MAE (Cat Qty) | Bottom-Up Val RMSE | Bottom-Up Val R² |
+| :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **1** | **Linear Regression** | Level 2 Direct | **0.65** | **1.28** | **0.657** | **3.79** | **6.07** | **0.762** |
+| 2 | **Random Forest Regressor** | Level 2 Direct | 0.65 | 1.33 | 0.629 | 3.81 | 6.35 | 0.740 |
+| 3 | **Gradient Boosting Regressor** | Level 2 Direct | 0.68 | 1.33 | 0.628 | 3.94 | 6.41 | 0.735 |
+| 4 | **Decision Tree Regressor** | Level 2 Direct | 0.69 | 1.49 | 0.537 | 3.99 | 6.76 | 0.705 |
+
+##### Biểu đồ 37b: Đánh Giá & So Sánh Toàn Diện Hiệu Năng 4 Thuật Toán Hồi Quy Cấp Độ 2 (Item Level trên Validation)
+![Đánh Giá So Sánh 4 Thuật Toán Cấp Độ 2](pipeline/charts/37b_level2_algorithm_comparison_mae_rmse_bar.png)
+
+##### Biểu đồ 53: So Sánh Hiệu Năng Bottom-Up khi Cộng Gộp 4 Thuật Toán Cấp Độ 2 Lên Cấp Độ 1 (Validation)
+![Hiệu Năng Bottom-Up từ Cấp 2 lên Cấp 1](pipeline/charts/53_level2_bottomup_algorithm_comparison_bar.png)
 
 ##### Biểu đồ 39: So sánh Tầm quan trọng Đặc trưng (%) giữa Random Forest và Gradient Boosting
 ![So sánh Feature Importance](pipeline/charts/39_algorithm_feature_importance_bar.png)
 
-##### Biểu đồ 40: So sánh Chuỗi Thời gian Dự báo: Thực tế vs Linear Regression & Decision Tree
-![Chuỗi thời gian LR vs DT](pipeline/charts/40_algorithm_prediction_lines_overlay.png)
-
-Biểu đồ gồm 2 đồ thị con (subplots) so sánh chuỗi thời gian dự báo giữa mô hình tối ưu nhất (**Linear Regression** - Subplot 1) và mô hình cơ sở đơn lẻ có sai số cao nhất (**Decision Tree** - Subplot 2) với đường Nhu cầu Thực tế (đường màu đen):
-- **Linear Regression (Subplot 1 - Đường đứt nét xanh dương)**: Bám sát rất mượt mà theo toàn bộ chu kỳ dao động và phản ứng nhạy bén với các đáy ngày thường và đỉnh cuối tuần, duy trì độ lệch cực thấp ($MAE = 4.09$ phần ăn).
-- **Decision Tree (Subplot 2 - Đường gạch chấm đỏ)**: Do cấu trúc chia nhánh rời rạc từng nấc (Step-wise), đường dự báo của Decision Tree bị hiện tượng bậc thang, kém linh hoạt và dễ bị trễ nhịp tại các bước chuyển đổi đột ngột giữa ngày thường và cuối tuần ($MAE = 4.72$ phần ăn).
+Biểu đồ thanh ngang so sánh tỷ trọng đóng góp của 5 đặc trưng:
+- **`lag_7` (Tuần trước)** chiếm vị thế áp đảo tuyệt đối, đóng góp **hơn 65% độ quan trọng** ở cả hai mô hình ensemble.
+- **`rolling_mean_7`** và **`lag_14`** xếp ở các vị trí tiếp theo, khẳng định tính chu kỳ tuần hoàn là nhân tố chi phối chính xác nhất lượng tiêu thụ thực đơn nhà hàng.
 
 ---
 
-#### 8.3. Thử Nghiệm Hồi Quy Đa Cấp Độ với Mô Hình Linear Regression
+#### 8.4. Đánh Giá Cuối Cùng Trên Tập Test & So Sánh Đa Cấp Độ (Level 1 vs Level 2, Direct vs Bottom-Up)
 
-Đồ án tiến hành thử nghiệm so sánh 2 cấp độ dự báo với thuật toán **Linear Regression**:
-- **Cấp 1 (Direct Aggregate)**: Huấn luyện mô hình Linear Regression trực tiếp trên dữ liệu gom nhóm ở cấp *Category + Date*.
-- **Cấp 2 (Bottom-Up Aggregated)**: Huấn luyện mô hình Linear Regression chi tiết ở cấp độ từng món ăn *Item + Category + Date*, sau đó cộng gộp kết quả dự báo của các món ăn thành dự báo tổng của Danh mục.
+Sau khi đã chốt cấu hình tối ưu trên tập Validation, các mô hình được **huấn luyện lại (Retrain) trên toàn bộ tập dữ liệu gộp `Train + Validation` (147 ngày)** và thực hiện **đánh giá kiểm thử DUY NHẤT một lần trên tập Test độc lập (27 ngày: 04/12/2023 → 30/12/2023)**.
 
-##### Biểu đồ 17: So sánh Chuỗi Thời gian Dự báo: Direct Aggregate (Cấp 1) vs Bottom-Up (Cấp 2)
+##### Bảng Kết Quả Kiểm Thử Cuối Cùng (Final Test Evaluation Table)
+
+| Cấp Độ (Level) | Chiến Lược (Strategy) | Thuật Toán (Model) | Đơn Vị Đánh Giá (Granularity) | Test MAE | Test RMSE | Test R² Score | Đánh Giá Hiệu Năng Kiểm Thử |
+| :--- | :--- | :--- | :--- | :---: | :---: | :---: | :--- |
+| **Level 1** | **Direct** | **Linear Regression** | **Category (Qty)** | **4.52** | **7.55** | **0.718** | **Mô hình Trực tiếp Tối ưu (R² vượt ngưỡng 0.70)** |
+| **Level 1** | **Bottom-Up** | **Sum of Item LR** | **Category (Qty)** | **4.55** | **7.69** | **0.707** | **Mô hình Đáy-Lên Tổng hợp (Bám sát Direct)** |
+| **Level 2** | **Direct** | **Linear Regression** | **Item (Qty)** | **0.78** | **1.61** | **0.584** | **Dự báo Chi tiết Từng Món Ăn (SKU Level)** |
+| **Level 2** | **Bottom-Up** | *Không áp dụng* | N/A (Lowest Granularity) | — | — | — | Cấp thấp nhất, không thể tổng hợp từ cấp dưới |
+
+##### Bảng Kiểm Thử Chi Tiết 4 Thuật Toán Cấp Độ 2 (Item Level trên Tập Test)
+
+| Hạng | Thuật toán Hồi quy (Algorithm) | Test MAE (Item) | Test RMSE (Item) | Test R² Score | Bottom-Up Test MAE (Cat) | Bottom-Up Test RMSE | Bottom-Up Test R² | Đánh Giá |
+| :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+| **1** | **Linear Regression** | **0.78** | **1.61** | **0.584** | 4.55 | 7.69 | 0.707 | Tối ưu nhất ở cấp chi tiết Item trực tiếp |
+| 2 | **Random Forest Regressor** | 0.81 | 1.62 | 0.580 | **4.46** | **7.38** | **0.730** | Khả năng tổng hợp Bottom-Up lên Category tốt nhất |
+| 3 | **Gradient Boosting Regressor** | 0.83 | 1.65 | 0.565 | 4.53 | 7.50 | 0.721 | Ổn định ở cả 2 cấp độ |
+| 4 | **Decision Tree Regressor** | 0.84 | 1.72 | 0.528 | 4.58 | 7.54 | 0.719 | Sai số cao hơn nhóm ensemble |
+
+> [!WARNING]
+> **Nguyên tắc So sánh Công bằng trên Cùng Granularity**: Tuyệt đối không so sánh trực tiếp MAE ở cấp món ăn ($0.78$) với MAE ở cấp danh mục ($4.52$) vì quy mô số lượng (Scale) khác biệt hoàn toàn. Để trả lời câu hỏi *"Dự báo ở cấp Category hay Item-level rồi aggregate cho kết quả tốt hơn?"*, bắt buộc phải **cộng gộp dự báo Item lên cấp Category rồi mới đo lường MAE, RMSE, $R^2$ trên cùng biến mục tiêu Category Qty**.
+
+##### Biểu đồ 40: So sánh Chuỗi Thời gian Dự báo: Thực tế vs Linear Regression & Decision Tree trên Tập Test
+![Chuỗi thời gian LR vs DT](pipeline/charts/40_algorithm_prediction_lines_overlay.png)
+
+- **Linear Regression (Subplot 1 - Đường đứt nét xanh dương)**: Bám sát nhạy bén toàn bộ các đỉnh cao điểm cuối tuần và đáy ngày thường trong suốt tháng 12/2023, duy trì sai số thấp ($MAE = 4.52$ phần ăn).
+- **Decision Tree (Subplot 2 - Đường gạch chấm đỏ)**: Bị hiện tượng phân bậc thang thô ráp, chậm nhịp thích ứng khi nhu cầu tăng vọt vào dịp lễ Giáng sinh và cận Tết.
+
+##### Biểu đồ 17: So sánh Chuỗi Thời gian Dự báo trên Tập Test: Level 1 Direct vs Level 1 Bottom-Up
 ![Chuỗi thời gian Cấp 1 vs Cấp 2](pipeline/charts/17_actual_vs_predicted_lines.png)
 
 ##### Biểu đồ 18: Độ Hội tụ Giá trị Thực tế so với Giá trị Dự báo (Diagonal $y = x$ Plot)
 ![Diagonal y=x Plot](pipeline/charts/18_actual_vs_predicted_scatter_diagonal.png)
 
-##### Biểu đồ 19: Phân phối Sai số Tuyệt đối (|Actual - Predicted|)
+##### Biểu đồ 19: Phân phối Sai số Tuyệt đối (|Actual - Predicted|) trên Tập Test
 ![Phân phối Sai số Tuyệt đối](pipeline/charts/19_absolute_error_boxplot.png)
 
-Biểu đồ hộp (Boxplot) kết hợp Stripplot phân tích phân phối của sai số tuyệt đối $|y - \hat{y}|$:
-- **Trung vị sai số ($Median$) của Bottom-Up ($1.92$ phần) thấp hơn Direct Aggregate ($2.01$ phần)**.
-- Khoảng tứ phân vị ($IQR$) của Bottom-Up hẹp hơn và độ lệch chuẩn sai số được kiểm soát chặt chẽ hơn. Điều này chứng minh việc dự báo chi tiết ở cấp món ăn giúp mô hình nắm bắt được các biến động vi mô của từng sản phẩm, từ đó triệt tiêu các sai số bù trừ khi tổng hợp lên cấp danh mục.
-
-##### Biểu đồ 20: So sánh Chỉ số Hiệu suất Mô hình Dự báo: Cấp 1 vs Cấp 2
+##### Biểu đồ 20: So sánh Chỉ số Hiệu năng trên cùng Đơn vị Category Qty (Tập Test: MAE, RMSE & R² Score)
 ![So sánh Metrics Cấp 1 vs Cấp 2](pipeline/charts/20_metrics_comparison_bar.png)
 
-Biểu đồ cột đơn nhất tổng hợp so sánh trực diện 4 chỉ số hiệu suất giữa Direct Aggregate (Cấp 1) và Bottom-Up (Cấp 2):
+Biểu đồ được phân tách thành 2 đồ thị con (Subplots) nhằm đảm bảo tính độc lập về thang đo số liệu, đồng nhất với thiết kế của Biểu đồ 37:
+- **Đồ thị con bên trái (Sai số MAE & RMSE)**: Đánh giá độ lệch tuyệt đối theo đơn vị số lượng sản phẩm (`Qty`). Chiến lược Direct Cấp 1 đạt **$MAE = 4.52$** và **$RMSE = 7.55$**, bám sát nút với Bottom-Up Cấp 2 tổng hợp lên (**$MAE = 4.55$** và **$RMSE = 7.69$**).
+- **Đồ thị con bên phải (Hệ số Xác định R²)**: Đo lường tỷ lệ biến thiên được mô hình giải thích trên thang đo $[0, 1.0]$. Cả hai chiến lược đều vượt ngưỡng chất lượng kỳ vọng **$R^2 \ge 0.70$** (đường nét đứt màu hổ phách), khẳng định tính ổn định cao của mô hình hồi quy khi triển khai vào dữ liệu thực tế tháng 12/2023 (**Direct: $R^2 = 0.718$ ($71.8\%$); Bottom-Up: $R^2 = 0.707$ ($70.7\%$)**).
 
-| Chỉ số Đánh giá Hiệu năng | Direct Aggregate (Cấp 1) | Bottom-Up Aggregated (Cấp 2) | Đánh giá Chênh lệch & Ưu thế |
-| :--- | :---: | :---: | :--- |
-| **Sai số MAE** | 4.09 | **3.95** | **Bottom-Up giảm thêm 3.4% sai số tuyệt đối** |
-| **Sai số RMSE** | 6.92 | **6.84** | **Bottom-Up kiểm soát sai số đỉnh tốt hơn** |
-| **Sai số sMAPE %** | **89.2%** | 89.4% | Hiệu năng tỷ lệ tương đương ổn định |
-| **Hệ số Xác định $R^2$** | 0.736 | **0.742** | **Bottom-Up nâng cao khả năng giải thích phương sai** |
+##### Biểu đồ 50: So Sánh Hiệu Năng Dự Báo Direct và Bottom-Up theo từng Category (Horizontal Dumbbell Chart - Thang đo MAE)
+![So sánh Direct và Bottom-Up theo từng Category](pipeline/charts/50_direct_vs_bottomup_by_category_dumbbell.png)
 
-##### Biểu đồ 21: Phân bổ Sai số Dự báo MAE theo Danh mục và Ngày trong tuần
+Bảng tổng hợp chi tiết sai số tuyệt đối trung bình (MAE) theo từng nhóm danh mục trên tập Test:
+
+| Danh mục (Category) | MAE Direct (Cấp 1) | MAE Bottom-Up (Cấp 2 → 1) | Chiến lược Tối ưu (Better Strategy) | Độ chênh lệch MAE |
+| :--- | :---: | :---: | :---: | :---: |
+| **Sides** | **10.01** | 10.10 | **Direct** | 0.09 |
+| **Chicken** | **7.80** | 7.84 | **Direct** | 0.05 |
+| **K-Main** | **7.55** | 7.82 | **Direct** | 0.27 |
+| **Alcohol** | 5.08 | **4.70** | **Bottom-Up** | 0.38 |
+| **Soft Drinks** | 4.68 | **4.42** | **Bottom-Up** | 0.25 |
+| **K-BBQ** | **3.09** | 3.50 | **Direct** | 0.41 |
+| **Burgers** | **3.01** | 3.34 | **Direct** | 0.33 |
+| **Lunch** | 2.10 | **1.96** | **Bottom-Up** | 0.15 |
+| **Specials** | 1.57 | **1.48** | **Bottom-Up** | 0.09 |
+| **Bingsu** | 0.34 | **0.31** | **Bottom-Up** | 0.03 |
+
+*Nhận xét & Cơ sở đề xuất Mô hình Dự báo Lai (Hybrid Forecasting)*:
+1. **Sự cân bằng tuyệt đối (5 / 5 danh mục)**: Trên thước đo sai số tuyệt đối trung bình (MAE), tỷ lệ thắng giữa hai chiến lược chia đều chính xác 50-50:
+   - **Direct Aggregate dẫn đầu 5 danh mục** (`Sides`, `Chicken`, `K-Main`, `K-BBQ`, `Burgers`): Đây là các nhóm thức ăn chính có sản lượng tiêu thụ lớn nhất thực đơn. Ở các nhóm này, hiệu ứng làm phẳng phương sai vi mô (*Variance Smoothing*) giúp dự báo trực tiếp cấp vĩ mô đạt độ chuẩn xác thực tiễn cao hơn.
+   - **Bottom-Up dẫn đầu 5 danh mục** (`Alcohol`, `Soft Drinks`, `Lunch`, `Specials`, `Bingsu`): Bao gồm toàn bộ các nhóm đồ uống và các món có hành vi tiêu thụ phân hóa theo thời điểm chuyên biệt (suất ăn trưa, món đặc biệt, tráng miệng). Nắm bắt chuỗi động lượng riêng lẻ của từng món ăn tại Cấp 2 mang lại độ chính xác vượt trội khi tổng hợp lên danh mục.
+2. **Độ chênh lệch sai số rõ nét**: Ở nhóm `K-BBQ`, Direct giúp giảm sai số tới $0.41$ món; trong khi ở nhóm `Alcohol`, Bottom-Up giúp giảm sai số tới $0.38$ món.
+3. **Ý nghĩa then chốt**: Không có bất kỳ mô hình đơn lẻ nào có thể bao quát tối ưu toàn bộ thực đơn. Kết quả thực nghiệm cân bằng 5-5 này là minh chứng đanh thép ủng hộ việc triển khai kiến trúc **Dự Báo Lai (Hybrid Forecasting)** — định tuyến riêng từng nhóm danh mục tới chiến lược có MAE tối thiểu.
+
+##### Luận Giải Chiến Lược: Nên Chọn Dự Báo Direct (Cấp 1) hay Bottom-Up (Cấp 2)?
+- **Trên tập Validation**: Bottom-Up thể hiện ưu thế vượt trội ($R^2 = 0.762 > 0.748$, $MAE = 3.79 < 3.88$) nhờ khai thác sâu sắc động lượng riêng lẻ của từng món ăn.
+- **Trên tập Test**: Cả hai phương pháp đạt kết quả bám đuổi sát nút ($R^2 = 0.718$ vs $0.707$, $MAE = 4.52$ vs $4.55$). Bottom-Up bị tích lũy một phần phương sai nhỏ qua phép cộng 109 món, trong khi Direct tận dụng tốt hiệu ứng làm phẳng phương sai (Variance Smoothing) ở cấp vĩ mô.
+- **Khuyến nghị Thực thi**:
+  - **Áp dụng Direct Forecasting (Cấp 1)**: Dành cho bộ phận Quản lý & Tài chính lập kế hoạch doanh thu tuần, dự trù ngân sách và điều phối tổng nhân sự toàn ca.
+  - **Áp dụng Bottom-Up Forecasting (Cấp 2)**: Dành cho Bếp trưởng và Thủ kho để lên danh sách đặt mua nguyên liệu chi tiết (gà phi lê, cánh gà, tokbokki, nước sốt) và sơ chế chính xác từng định lượng món ăn.
+
+##### Biểu đồ 21: Phân bổ Sai số Dự báo Tuyệt đối (MAE) theo Danh mục và Ngày trong tuần (Tập Test)
 ![Heatmap Sai số MAE](pipeline/charts/21_error_category_dow_heatmap.png)
 
-Bản đồ nhiệt phân bổ sai số MAE chỉ ra rằng: Sai số dự báo lớn nhất tập trung ở danh mục `Chicken` vào các ngày Thứ Sáu ($MAE = 8.12$) và Thứ Bảy ($MAE = 8.85$). Nguyên nhân xuất phát từ sự biến động khó lường của lượng khách mua mang về ngẫu hứng trong các khung giờ tối muộn cuối tuần.
+Bản đồ nhiệt phân bổ sai số tuyệt đối MAE trên tập Test chỉ ra rằng: Các giá trị sai số số lượng lớn nhất tập trung ở các nhóm có dung lượng tiêu thụ cao nhất như `Sides` ($21.46$ phần vào Thứ Hai, $18.92$ phần vào Thứ Tư) và `Chicken` ($12.48$ phần vào Thứ Hai, $10.06$ phần vào Thứ Tư). Thước đo MAE phản ánh trực tiếp khối lượng phần ăn chênh lệch thực tế, phục vụ đắc lực cho công tác dự trù nguyên vật liệu hữu hình (số kg thịt gà, số phần khoai chiên sơ chế trong bếp).
+
+##### Biểu đồ 51: Phân bổ Sai số Dự báo Tương đối (WAPE %) theo Danh mục và Ngày trong tuần (Tập Test)
+![Heatmap Sai số WAPE](pipeline/charts/51_wape_category_dow_heatmap.png)
+
+> **Công thức & Ý nghĩa Khoa học của WAPE (Weighted Absolute Percentage Error)**:
+> $$\text{WAPE} = \frac{\sum |\text{Actual} - \text{Predicted}|}{\sum \text{Actual}} \times 100\%$$
+> Trong khi MAE phụ thuộc vào quy mô tuyệt đối của sản lượng (Scale-dependent), chỉ số **WAPE** chuẩn hóa sai số theo tổng nhu cầu thực tế của từng phân khúc (Scale-independent), khắc phục hoàn toàn nhược điểm chia cho 0 của MAPE truyền thống:
+> - **Hiệu chỉnh góc nhìn sai số cho các nhóm chủ lực**: Mặc dù `Sides` và `Chicken` có MAE lớn nhất trong Biểu đồ 21, Biểu đồ 51 cho thấy WAPE của `Sides` vào Thứ Sáu chỉ là **$10.0\%$**, Chủ Nhật là **$9.3\%$**; và của `Chicken` vào Thứ Ba chỉ là **$9.7\%$**, Chủ Nhật là **$13.6\%$**. Điều này chứng minh rằng mô hình dự báo nhu cầu các món chủ lực có độ chính xác tương đối cực kỳ cao khi xét trên tổng dung lượng bán ra.
+> - **Phát hiện các điểm biến động nhạy cảm (High Volatility Zones)**: WAPE vạch trần các biến động tỷ lệ phần trăm rất lớn ở các nhóm có sản lượng thấp hoặc phân tán:
+>   - `K-BBQ` có WAPE lên đến **$256.4\%$** vào Thứ Tư và **$143.9\%$** vào Thứ Ba do nhu cầu nướng tại bàn biến động mạnh giữa các tuần.
+>   - `Burgers` có WAPE đạt **$293.9\%$** vào Chủ Nhật do đặc thù đơn hàng đột biến dịp cuối tuần.
+>   - `Alcohol` có WAPE đạt **$219.8\%$** vào Chủ Nhật và **$123.3\%$** vào Thứ Tư do tính thất thường của các buổi tiệc rượu ban đêm.
+>   - Đối với danh mục `Bingsu`, các ô thể hiện ký hiệu gạch ngang (`—`) đại diện cho những ngày trong tháng 12 có tổng sản lượng thực tế bằng 0 ($\sum \text{Qty} = 0$, tính thưa của dữ liệu đồ tráng miệng lạnh vào mùa đông).
 
 ---
 
-#### 8.4. Chẩn Đoán Phần Dư Mô Hình Hồi Quy (Model Residual Diagnostics)
+#### 8.5. Chẩn Đoán Phần Dư Mô Hình Hồi Quy (Model Residual Diagnostics)
 
 Để hoàn thiện quy chuẩn học thuật nghiêm ngặt của một đề tài Khoa học Dữ liệu, đồ án thực hiện kiểm định 3 giả định thống kê của mô hình hồi quy thông qua bộ 3 biểu đồ chẩn đoán phần dư:
 
@@ -746,9 +844,205 @@ Mọi đề xuất kinh doanh dưới đây đều được xây dựng dựa tr
 ![Kiến trúc Dashboard](pipeline/charts/25_dashboard_storyboard_architecture.png)
 
 - **Mô hình Dashboard Điều hành 3 Cấp độ Tác nghiệp**:
-  - *Tầng 1 (Overview - KPI Ribbon Cards)*: Theo dõi thời gian thực Doanh thu Net Sales (\$184.2K), Sản lượng Items Sold (22.4K), Lượt khách Visits (14.8K) và Độ chính xác dự báo 95.2%.
+  - *Tầng 1 (Overview - KPI Ribbon Cards)*: Theo dõi thời gian thực Doanh thu Net Sales ($184.2K), Sản lượng Items Sold (22.4K), Lượt khách Visits (14.8K) và Độ chính xác dự báo 95.2%.
   - *Tầng 2 (Zoom In - Panels 1 & 2)*: Đồ thị dự báo nhu cầu Actual vs Predicted theo từng kênh bán và bảng xếp hạng Top sản phẩm kèm tỷ lệ đính kèm đồ uống.
   - *Tầng 3 (Details - Panel 3 Alert Table)*: Bảng cảnh báo thông minh giờ cao điểm ca tối (17h-21h) và phân bổ định mức sơ chế nguyên liệu thịt gà cho bếp.
+
+---
+
+### 10.5. KHUNG KHUYẾN NGHỊ HÀNH ĐỘNG THỰC THI (PRESCRIPTIVE ANALYTICS FRAMEWORK)
+
+Nhằm nâng tầm đồ án từ mức độ *Mô tả (Descriptive)* và *Dự đoán (Predictive)* lên nấc thang cao nhất của thang đo phân tích dữ liệu là **Phân tích Đề xuất (Prescriptive Analytics)**, hệ thống thiết lập nguyên tắc cốt lõi:
+
+$$\mathbf{Evidence} \;\longrightarrow\; \mathbf{Decision\;Rule} \;\longrightarrow\; \mathbf{Action}$$
+
+Toàn bộ các đề xuất đều được tính toán tự động trực tiếp từ dữ liệu thực nghiệm và mô hình Machine Learning tốt nhất, tuyệt đối không suy diễn cảm tính.
+
+---
+
+#### 1. Đề Xuất Quản Lý Tồn Kho & Chuẩn Bị Nguyên Liệu 7 Ngày Tới
+
+Sử dụng **Mô hình Hồi quy Tuyến tính cấp Item (Level 2 Best Model)** để dự báo chính xác sản lượng tiêu thụ của từng món ăn trong 7 ngày tới, đối chiếu với sản lượng thực tế của 7 ngày trước đó:
+
+$$\text{Change} = \text{Forecast\_Next\_7\_Days} - \text{Actual\_Last\_7\_Days}$$
+$$\text{Change\_Pct} = \frac{\text{Change}}{\text{Actual\_Last\_7\_Days}} \times 100\%$$
+
+- **Quy tắc Quyết định (Decision Rule)**:
+  - $\text{Change\_Pct} > +15\%$: Nhu cầu tăng mạnh $\rightarrow$ **Tăng chuẩn bị nguyên liệu**.
+  - $-15\% \le \text{Change\_Pct} \le +15\%$: Nhu cầu ổn định $\rightarrow$ **Duy trì mức chuẩn bị hiện tại**.
+  - $\text{Change\_Pct} < -15\%$: Nhu cầu giảm mạnh $\rightarrow$ **Giảm nhập để tránh dư thừa hư hỏng**.
+
+| Danh mục | Tên Món Ăn (Item Name) | Thực tế 7 ngày trước | Dự báo 7 ngày tới | Thay đổi (%) | Khuyến nghị Hành động |
+| :--- | :--- | :---: | :---: | :---: | :--- |
+| **Chicken** | 12pc Korean Fried Wings | 89.0 | 92.0 | $+3.4\%$ | Duy trì mức chuẩn bị |
+| **Sides** | Rice | 91.0 | 71.3 | $-21.6\%$ | Giảm nhập để tránh dư thừa |
+| **Chicken** | 18pc Korean Fried Wings | 44.0 | 42.7 | $-3.0\%$ | Duy trì mức chuẩn bị |
+| **Chicken** | TK Boneless Chicken | 54.0 | 41.8 | $-22.6\%$ | Giảm nhập để tránh dư thừa |
+| **Alcohol** | Beer Bottles | 38.0 | 22.2 | $-41.6\%$ | Giảm nhập để tránh dư thừa |
+| **Sides** | Beef Bulgogi Loaded Fries | 17.0 | 20.7 | $+21.8\%$ | **Tăng chuẩn bị nguyên liệu** |
+| **K-Main** | Rose Ddeokbokki | 30.0 | 20.1 | $-33.0\%$ | Giảm nhập để tránh dư thừa |
+| **Alcohol** | Soju | 27.0 | 20.1 | $-25.6\%$ | Giảm nhập để tránh dư thừa |
+| **Sides** | Kimchi | 29.0 | 19.7 | $-32.1\%$ | Giảm nhập để tránh dư thừa |
+| **Sides** | Shoestring Fries | 15.0 | 17.7 | $+18.0\%$ | **Tăng chuẩn bị nguyên liệu** |
+
+##### Biểu đồ P1: Top 10 Sản Phẩm Ưu Tiên Chuẩn Bị Tồn Kho Trong 7 Ngày Tới
+![Đề xuất Tồn kho](pipeline/charts/prescriptive_01_inventory_forecast.png)
+
+- **Hành động Thực thi**: Bếp trưởng tăng định mức sơ chế sẵn khoai tây sợi và sốt thịt bò bulgogi (+20%); đồng thời giảm lượng gạo vo và thịt gà rút xương tươi nhập mỗi sáng để bảo toàn dòng tiền và chống thất thoát thực phẩm.
+
+---
+
+#### 2. Đề Xuất Bán Chéo (Cross-Selling) & Khai Phá Giỏ Hàng Món Ăn × Đồ Uống
+
+Nhằm biến nhận định tổng quát thành hành động tác nghiệp cụ thể, phân tích bán chéo được cấu trúc thành 2 giai đoạn: **(1) Xác định quy mô cơ hội doanh thu (Opportunity Sizing)** và **(2) Khai phá giỏ hàng cấp giao dịch (Market Basket Analysis)** để chỉ rõ đích danh *"Món ăn nào nên đi kèm với đồ uống nào"*.
+
+---
+
+##### A. Đánh Giá Quy Mô Cơ Hội (Opportunity Sizing)
+Tận dụng phân tích liên kết đồ uống (*Drink Attachment*) và cấu trúc kênh bán để lượng hóa tiềm năng tăng trưởng:
+
+$$\text{AOV\_Lift} = \text{AOV}_{\text{With\_Drink}} - \text{AOV}_{\text{Without\_Drink}} = \$46.95 - \$38.47 = \mathbf{+\$8.47} \;(+22.0\%)$$
+
+| Chỉ số Khảo sát | Giá trị Định lượng | Cơ sở Insight Kinh doanh |
+| :--- | :---: | :--- |
+| **Tỷ lệ gắn kèm đồ uống (Attachment Rate)** | **$24.9\%$** (1,967 đơn) | Cơ hội rất lớn: **$75.1\%$ đơn hàng (5,930 đơn) chưa mua đồ uống**. |
+| **AOV Đơn Có Đồ uống** | **\$46.95** | Đơn có đồ uống có liên hệ với mức chi tiêu cao hơn đáng kể. |
+| **AOV Đơn Không Đồ uống** | **\$38.47** | Phản ánh nhóm khách hàng chỉ gọi món ăn mà chưa được gợi ý đồ uống phù hợp. |
+| **AOV Lift (Mức gia tăng AOV)** | **+\$8.47 (+22.0%)** | Tiềm năng tăng trưởng doanh thu ròng tự nhiên trên từng giao dịch. |
+
+###### Biểu đồ P2: Đề Xuất Bán Chéo Đồ Uống và Nâng Cao AOV theo Kênh Bán
+![Đề xuất Cross-Selling](pipeline/charts/prescriptive_02_cross_sell.png)
+
+- **Nhận định khách quan (Non-causal association)**: Dữ liệu ghi nhận đơn có đồ uống có liên hệ với AOV cao hơn ($+\$8.47$), đặc biệt kênh *Register* (tại quầy) có lượng đơn lớn nhất ($3,106$ đơn) nhưng đạt AOV thấp nhất (\$36.48 so với \$47.27 của *Square Online*). Đây là dư địa lớn để thúc đẩy bán chéo.
+
+---
+
+##### B. Khai Phá Giỏ Hàng Cấp Giao Dịch (Market Basket Analysis: Food × Drink)
+
+Phân tích được tiến hành trên toàn bộ $7,897$ giao dịch hoàn tất. Với mỗi đơn hàng (`Transaction_ID`), hệ thống trích xuất danh sách các món ăn (`Food Items`) và danh sách đồ uống (`Drink Items` thuộc nhóm `Soft Drinks` và `Alcohol`). Các cặp xuất hiện đồng thời trong cùng một giao dịch được ghi nhận (mỗi cặp chỉ tính tối đa 1 lần/giao dịch).
+
+- **Công thức tính toán các chỉ số luật kết hợp**:
+  $$\text{Support}(\text{Food} \rightarrow \text{Drink}) = \frac{\text{Số đơn có cả Food và Drink}}{\text{Tổng số giao dịch (7,897)}}$$
+  $$\text{Confidence}(\text{Food} \rightarrow \text{Drink}) = \frac{\text{Số đơn có cả Food và Drink}}{\text{Số đơn gọi Food}}$$
+  $$\text{Lift}(\text{Food} \rightarrow \text{Drink}) = \frac{\text{Confidence}(\text{Food} \rightarrow \text{Drink})}{\text{Tỷ lệ đơn gọi Drink trên toàn hệ thống}}$$
+
+- **Ý nghĩa & Ngưỡng lọc**:
+  - $\text{Lift} > 1.0$: Món ăn và đồ uống có mối liên kết thuận chiều (xuất hiện cùng nhau vượt trội so với kỳ vọng ngẫu nhiên).
+  - Để loại trừ các cặp ngẫu nhiên có tần suất quá thấp, hệ thống áp dụng ngưỡng lọc tin cậy: **$\text{Pair\_Count} \ge 5$ giao dịch**, thu được **$282$ luật kết hợp hợp lệ** từ $749$ cặp ban đầu.
+
+###### Biểu đồ P2-B1: Bản Đồ Nhiệt Khai Phá Giỏ Hàng Món Ăn × Đồ Uống (Confidence %)
+![Food Drink Heatmap](pipeline/charts/prescriptive_cross_sell_food_drink_heatmap.png)
+
+###### Biểu đồ P2-B2: Top 10 Quy Tắc Bán Chéo Món Ăn → Đồ Uống Mạnh Nhất (Ranked by Lift)
+![Top Rules by Lift](pipeline/charts/prescriptive_cross_sell_top_rules.png)
+
+###### Bảng Top 10 Quy Tắc Xếp Hạng theo Độ Tin Cậy (Confidence %)
+| Món Ăn (Food Item) | Đồ Uống (Drink Item) | Số Đơn Cặp (Pair Count) | Support (%) | Confidence (%) | Lift |
+| :--- | :--- | :---: | :---: | :---: | :---: |
+| **Braised Beef Short Rib with Soy Sauce** | Coke Zero | 10 | $0.13\%$ | **$15.15\%$** | **5.29x** |
+| **Panchan** | Soju | 7 | $0.09\%$ | **$9.86\%$** | **2.13x** |
+| **Spicy Seafood Stew (2 servings)** | Soju | 10 | $0.13\%$ | **$9.80\%$** | **2.12x** |
+| **Beef Bulgogi** | Soju | 15 | $0.19\%$ | **$9.32\%$** | **2.02x** |
+| **Beef Short Ribs Stew (2 servings)** | Coke | 7 | $0.09\%$ | **$8.75\%$** | **2.50x** |
+| **Panchan** | BonBon Grape juice | 6 | $0.08\%$ | **$8.45\%$** | **3.30x** |
+| **Beef Bulgogi** | Beer Bottles | 13 | $0.16\%$ | **$8.07\%$** | **1.84x** |
+| **Bacon and Cheese fries** | Coke | 18 | $0.23\%$ | **$7.44\%$** | **2.13x** |
+| **Hot Spicy Burger** | Coke | 6 | $0.08\%$ | **$7.41\%$** | **2.12x** |
+| **Hot Spicy Burger** | Solo Lemon | 6 | $0.08\%$ | **$7.41\%$** | **5.37x** |
+
+###### Bảng Danh Sách Khuyến Nghị Bán Chéo Theo Món Ăn Cụ Thể (Contextual Recommendations)
+| Món Ăn (Food Item) | Đồ Uống Đề Xuất | Số Đơn Cùng Nhau | Confidence (%) | Lift | Đánh Giá Sức Mạnh (Strength) |
+| :--- | :--- | :---: | :---: | :---: | :---: |
+| **Hot Spicy Burger** | Solo Lemon | 6 | $7.41\%$ | **5.37x** | Moderate |
+| **Braised Beef Short Rib with Soy Sauce** | Coke Zero | 10 | $15.15\%$ | **5.29x** | **Strong** |
+| **Kimchi Pancake** | Korean Rice Wine | 5 | $2.86\%$ | **4.51x** | Moderate |
+| **Spicy Seafood Stew (2 servings)** | Solo Lemon | 6 | $5.88\%$ | **4.26x** | Moderate |
+| **Beef Bulgogi** | Solo Lemon / Soju | 9 / 15 | $5.59\% / 9.32\%$ | **4.05x / 2.02x** | **Strong** |
+| **Army Stew (2 servings)** | Korean Rice Wine | 6 | $2.44\%$ | **3.85x** | Moderate |
+| **Classic Chicken Burger** | Solo Lemon | 9 | $5.20\%$ | **3.77x** | **Strong** |
+| **Bacon and Cheese fries** | Crushed Pear Juice / Coke | 10 / 18 | $4.13\% / 7.44\%$ | **3.51x / 2.13x** | **Strong** |
+| **Original Ddeokbokki** | Coke Diet | 6 | $2.44\%$ | **3.38x** | Moderate |
+| **Panchan** | BonBon Grape juice / Soju | 6 / 7 | $8.45\% / 9.86\%$ | **3.30x / 2.13x** | Moderate |
+| **Shoestring Fries** | Coke Diet / Sprite | 10 / 23 | $2.11\% / 4.84\%$ | **2.92x / 2.88x** | **Strong** |
+| **Onion Rings** | Milkis | 6 | $3.43\%$ | **2.73x** | Moderate |
+| **Corn Cheese** | Coke Diet / Coke | 8 / 26 | $1.90\% / 6.18\%$ | **2.63x / 1.76x** | **Strong** |
+| **Beef Short Ribs Stew (2 servings)** | Coke | 7 | $8.75\%$ | **2.50x** | Moderate |
+| **Kimchi** | Korean Rice Wine | 6 | $1.57\%$ | **2.48x** | Moderate |
+
+---
+
+##### C. Kế Hoạch Hành Động Thực Thi Đa Kênh (Actionable Cross-Selling)
+Từ các bằng chứng định lượng trên, nhà hàng chuyển đổi hoàn toàn chiến lược từ *"Gợi ý đồ uống chung chung"* sang **"Bán chéo theo ngữ cảnh (Contextual Recommendation)"**:
+1. **Kênh Trực Tuyến (Website Square Online & Uber Eats)**:
+   - Tích hợp tính năng tự động *"Món này thường được dùng kèm với..."*: Khi khách thêm `Braised Beef Short Rib`, giỏ hàng lập tức pop-up gợi ý `Coke Zero` với giá ưu đãi nhẹ; khi khách chọn `Hot Spicy Burger` hoặc `Classic Chicken Burger`, ưu tiên hiển thị `Solo Lemon`.
+2. **Kênh Tại Quầy (POS Register - Kênh có AOV thấp nhất $36.48)**:
+   - Đào tạo nhân viên thu ngân kịch bản up-sell đích danh: Khi khách gọi các món lẩu nóng (`Spicy Seafood Stew`, `Army Stew`) hoặc món nướng `Beef Bulgogi`, nhân viên chủ động hỏi: *"Anh/chị có muốn dùng thêm Soju hay Rượu gạo Makgeolli ướp lạnh không ạ?"*.
+3. **Đóng Gói Combo Menu Cố Định**:
+   - Ra mắt các combo chuẩn vị Hàn Quốc: Combo *"Bánh xèo Kimchi + Rượu gạo Makgeolli"* (Lift 4.51x); Combo *"Burger cay + Nước chanh Solo Lemon"* (Lift 5.37x). Các cặp này đã được chứng minh qua dữ liệu thực tế là có sự ưa chuộng tự nhiên của thực khách, giúp tối đa hóa tỷ lệ chuyển đổi giỏ hàng.
+
+---
+
+#### 3. Đề Xuất Vận Hành & Khắc Phục Điểm Nghẽn Giờ Cao Điểm
+
+Kết hợp dữ liệu sản lượng tiêu thụ theo giờ và dữ liệu sự cố hoàn tiền / hủy đơn (*Refund/Cancellation*) để thiết lập mức độ ưu tiên vận hành:
+
+| Khung Giờ (Time Window) | Sản lượng TB (Qty/Ngày) | Số Sự cố Refund/Cancel | Tỷ trọng Sự cố (%) | Mức độ Ưu tiên Vận hành |
+| :--- | :---: | :---: | :---: | :---: |
+| **Lunch (11:00–14:00)** | 0.9 | 3 | $10.0\%$ | Medium |
+| **Afternoon (15:00–16:00)** | 0.7 | 0 | $0.0\%$ | Normal |
+| **Dinner Peak (17:00–21:00)** | **22.9** | **24** | **$80.0\%$** | **HIGH (TỐI CAO)** |
+| **Late Night (22:00)** | 0.9 | 3 | $10.0\%$ | Normal |
+
+##### Biểu đồ P3: Phân Bổ Nhu Cầu Tiêu Thụ và Tần Suất Sự Cố theo Khung Giờ
+![Đề xuất Giờ Cao Điểm](pipeline/charts/prescriptive_03_peak_operations.png)
+
+- **Bằng chứng & Khuyến nghị Khách quan**:
+  - Dữ liệu chứng minh khung giờ **17:00–21:00 gánh trọn $90.2\%$ tổng sản lượng ngày** và là nơi **tập trung $80.0\%$ số ca hoàn tiền/hủy đơn** (24/30 ca), đặc biệt đạt đỉnh điểm lúc 18:00–20:00 (12 ca).
+  - *Khuyến nghị (không quy kết nhân quả đơn phương)*: Sự cố hoàn tiền trùng với thời điểm nhu cầu bùng nổ, gợi ý nhà hàng cần: (1) Hoàn tất toàn bộ công tác sơ chế nguyên liệu trước 17:00; (2) Huy động 100% nhân sự vào ca tối; (3) Giám sát chặt chẽ khâu kiểm tra món và thời gian giao đơn cho tài xế công nghệ tại quầy ra món.
+
+---
+
+#### 4. Đề Xuất Chiến Lược Mô Hình: Direct, Bottom-Up hay Hybrid?
+
+Tuân thủ nghiêm ngặt chuẩn mực Machine Learning: **Lựa chọn chiến lược dự báo tối ưu cho từng danh mục dựa trên tập Validation**, sau đó kiểm thử độc lập hiệu năng cuối cùng trên tập Test:
+
+$$\text{Selected\_Strategy} = \begin{cases} \text{Direct Aggregate}, & \text{nếu } \text{Val\_MAE}_{\text{Direct}} \le \text{Val\_MAE}_{\text{Bottom-Up}} \\ \text{Bottom-Up}, & \text{ngược lại} \end{cases}$$
+
+| Danh mục (Category) | Val MAE Direct | Val MAE Bottom-Up | Chiến lược Được Chọn (Validation) | Test MAE Direct | Test MAE Bottom-Up | Test MAE Hybrid |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Alcohol** | 5.31 | 4.89 | **Bottom-Up** | 5.08 | 4.70 | **4.70** |
+| **Bingsu** | 0.46 | 0.46 | **Bottom-Up** | 0.34 | 0.31 | **0.31** |
+| **Burgers** | 2.88 | 2.90 | **Direct** | 3.01 | 3.34 | **3.01** |
+| **Chicken** | 7.07 | 6.79 | **Bottom-Up** | 7.80 | 7.84 | **7.84** |
+| **K-BBQ** | 0.04 | 1.11 | **Direct** | 3.09 | 3.50 | **3.09** |
+| **K-Main** | 6.87 | 6.50 | **Bottom-Up** | 7.55 | 7.82 | **7.82** |
+| **Lunch** | 1.63 | 1.70 | **Direct** | 2.10 | 1.96 | **2.10** |
+| **Sides** | 8.35 | 7.50 | **Bottom-Up** | 10.01 | 10.10 | **10.10** |
+| **Soft Drinks** | 4.55 | 4.50 | **Bottom-Up** | 4.68 | 4.42 | **4.42** |
+| **Specials** | 1.63 | 1.58 | **Bottom-Up** | 1.57 | 1.48 | **1.48** |
+
+##### Biểu đồ P4: Đánh Giá và Lựa Chọn Chiến Lược Dự Báo Tối Ưu (Hybrid Forecasting)
+![Chiến lược Hybrid](pipeline/charts/prescriptive_04_hybrid_strategy.png)
+
+- **Kết Quả Benchmark Vượt Trội Trên Tập Test**:
+  - Direct Aggregate MAE: **$4.52$ phần**
+  - Bottom-Up MAE: **$4.55$ phần**
+  - **HYBRID FORECASTING MAE: $4.49$ phần** (Đạt sai số thấp nhất toàn hệ thống!)
+- **Khuyến nghị Kiến trúc**: Triển khai cơ chế định tuyến lai (*Hybrid Routing*): Sử dụng Direct Aggregate cho hoạch định ngân sách tài chính và điều phối tổng thể; sử dụng Bottom-Up cho bếp trưởng và thủ kho để đặt hàng chi tiết từng nguyên liệu.
+
+---
+
+#### 5. Bảng Tổng Hợp Khuyến Nghị Hành Động (Executive Prescriptive Summary)
+
+##### Biểu đồ P5: Dashboard Tổng Hợp Khuyến Nghị Hành Động Doanh Nghiệp (Prescriptive Summary Dashboard)
+![Prescriptive Summary Dashboard](pipeline/charts/prescriptive_05_summary_dashboard.png)
+
+| Trụ cột Phân tích | Bằng chứng Dữ liệu (Evidence) | Hành động Đề xuất (Action) | Mức độ Ưu tiên |
+| :--- | :--- | :--- | :---: |
+| **1. Tồn kho & Sơ chế Bếp** | Dự báo 7 ngày tới: Khoai Bulgogi ($+21.8\%$) và Khoai chiên ($+18.0\%$) tăng mạnh $>15\%$; Cơm ($-21.6\%$) và Gà rút xương ($-22.6\%$) giảm sâu. | Tăng sơ chế khoai và chuẩn bị thịt bò bulgogi; giảm nhập gạo và gà tươi để tránh ứ đọng vốn và hao hụt thực phẩm. | **HIGH (CAO)** |
+| **2. Bán chéo & Nâng AOV** | $75.1\%$ đơn hàng chưa kèm đồ uống; đơn có nước giúp AOV tăng thêm $+\$8.47 (+22.0\%)$; kênh Register có AOV thấp nhất (\$36.48). | Thiết kế Combo Món chính + Nước ưu đãi nhẹ; huấn luyện nhân viên thu ngân kịch bản upsell đồ uống trực tiếp tại quầy POS. | **HIGH (CAO)** |
+| **3. Giờ Vàng & Giảm Sự cố** | Khung tối 17:00–21:00 chiếm $90.2\%$ sản lượng ngày và $80.0\%$ sự cố hoàn tiền/hủy đơn (24/30 ca), đạt đỉnh lúc 18h-20h. | Hoàn tất sơ chế trước 17:00; bố trí tối đa nhân sự cho ca tối; kiểm soát chặt chẽ quy trình đóng gói và bàn giao cho shipper. | **HIGH (CAO)** |
+| **4. Kiến trúc Dự báo Lai** | Chọn chiến lược trên Validation (3 Direct, 7 Bottom-Up); đánh giá trên Test đạt MAE = **$4.49$** (tối ưu hơn cả Direct 4.52 và Bottom-Up 4.55). | Triển khai mô hình Hybrid Routing tự động: Direct cho cấp quản lý vĩ mô, Bottom-Up cho cấp tác nghiệp vi mô trong bếp. | **MEDIUM - HIGH** |
 
 ---
 

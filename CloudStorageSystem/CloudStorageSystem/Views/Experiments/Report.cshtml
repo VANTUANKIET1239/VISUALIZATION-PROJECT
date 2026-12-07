@@ -1,0 +1,92 @@
+@model ExperimentReport
+@{
+    ViewData["Title"] = "Experiment results";
+    var metrics = BenchmarkMath.Aggregate(Model.Measurements);
+    var security = Model.Kind == "Security";
+    var comparable = ViewData["Comparable"] as ExperimentReport;
+}
+<div class="page-heading">
+    <div><h1>@Model.Kind results</h1><p>@Model.Description · @Display.Time(Model.StartedAt)</p></div>
+    <div class="file-actions">
+        <a class="btn btn-outline-secondary" asp-action="Export" asp-route-id="@Model.Id" asp-route-format="csv">Export CSV</a>
+        @if (!security) { <a class="btn btn-primary" asp-action="Export" asp-route-id="@Model.Id" asp-route-format="json">Export JSON</a> }
+    </div>
+</div>
+<p><span class="state @(Model.Status == "Completed" ? "good" : "idle")">@Model.Status</span></p>
+@if (Model.Error is not null) { <p class="alert alert-warning">@Model.Error</p> }
+@if (Model.CleanupIssues.Count > 0)
+{
+    <div class="alert alert-warning"><strong>Fixture cleanup needs review</strong><ul class="mb-0">@foreach (var item in Model.CleanupIssues) { <li class="word-break">@item</li> }</ul></div>
+}
+@if (security)
+{
+    var passed = Model.Checks.Count(row => row.Status == "Pass");
+    var failed = Model.Checks.Count(row => row.Status == "Fail");
+    var skipped = Model.Checks.Count(row => row.Status == "Skipped");
+    var executed = passed + failed;
+    <div class="stats-grid">
+        @foreach (var stat in new[] { ("Case outcomes", Model.Checks.Count.ToString()), ("Passed / failed", $"{passed} / {failed}"), ("Skipped", skipped.ToString()), ("Executed pass rate", executed == 0 ? "—" : $"{100d * passed / executed:N1}%") })
+        { <section class="panel stat"><div>@stat.Item1</div><strong>@stat.Item2</strong></section> }
+    </div>
+    @if (executed > 0)
+    {
+        <section class="panel panel-pad mt-3"><h2>Security check outcomes</h2><div class="chart-box compact"><canvas role="img" aria-label="Passed, failed, and skipped checks" data-chart="@JsonSerializer.Serialize(new { type = "doughnut", labels = new[] { "Passed", "Failed", "Skipped" }, values = new[] { passed, failed, skipped } })"></canvas></div></section>
+    }
+    <section class="panel panel-pad mt-3"><h2>Case details</h2><div class="table-responsive mt-3"><table class="table align-middle"><thead>
+        <tr><th>ID</th><th>Scenario</th><th>Expected</th><th>Actual</th><th>HTTP</th><th>ms</th><th>Status</th><th>Time</th><th>Details</th></tr></thead><tbody>
+        @foreach (var row in Model.Checks)
+        {
+            <tr><td><code>@row.Id</code></td><td>@row.Description</td><td>@row.Expected</td><td>@row.Actual</td><td>@(row.HttpStatus?.ToString() ?? "—")</td><td>@Display.Number(row.Milliseconds)</td><td>@row.Status</td><td>@Display.Time(row.Timestamp)</td><td>@row.Detail</td></tr>
+        }
+    </tbody></table></div></section>
+}
+else
+{
+    @if (metrics.Count == 0) { <div class="panel empty"><strong>No measured transfers recorded</strong><p>Review run status and fixture preparation before retrying.</p></div> }
+    else
+    {
+        var labels = metrics.Select(row => row.SizeKiB).Distinct().Order().ToArray();
+        var groups = metrics.GroupBy(row => $"{row.Target} {row.Operation.ToLowerInvariant()}").ToArray();
+        foreach (var chart in new (string Title, string Unit, Func<Metrics, double?> Get)[]
+        {
+            ("Mean latency by file size", "ms", row => row.Mean),
+            ("Mean throughput by file size", "MiB/s", row => row.Throughput),
+            ("Success rate by file size", "%", row => row.SuccessRate)
+        })
+        {
+            var series = groups.Select(group => new { label = group.Key, values = labels.Select(size => group.FirstOrDefault(row => row.SizeKiB == size) is Metrics row ? chart.Get(row) : null) });
+            <section class="panel panel-pad mb-3"><h2>@chart.Title</h2><div class="chart-box"><canvas role="img" aria-label="@chart.Title" data-chart="@JsonSerializer.Serialize(new { labels = labels.Select(size => $"{size} KiB"), series, unit = chart.Unit })"></canvas></div></section>
+        }
+        @if (comparable is not null)
+        {
+            var other = BenchmarkMath.Aggregate(comparable.Measurements);
+            var cloud = metrics.Concat(other).Where(row => row.Target == "Cloud").Select(row => row.Operation).Distinct().Order().ToArray();
+            var points = cloud.SelectMany(operation => labels.Select(size => (operation, size))).ToArray();
+            var runs = new[] { (Model, metrics), (comparable, other) };
+            var series = runs.OrderBy(run => run.Item1.Configuration!.Concurrent).Select(run => new {
+                label = run.Item1.Configuration!.Concurrent ? $"Concurrent ×{run.Item1.Configuration.Concurrency}" : "Sequential",
+                values = points.Select(point => run.Item2.FirstOrDefault(row => row.Target == "Cloud" && row.Operation == point.operation && row.SizeKiB == point.size)?.Mean)
+            });
+            <section class="panel panel-pad mb-3"><h2>Sequential and concurrent latency</h2><p><a asp-action="Run" asp-route-id="@comparable.Id">Open matched run</a></p><div class="chart-box"><canvas role="img" aria-label="Sequential and concurrent cloud mean latency"
+                data-chart="@JsonSerializer.Serialize(new { labels = points.Select(point => $"{point.operation} · {point.size} KiB"), series, unit = "ms" })"></canvas></div></section>
+        }
+        else { <p class="text-body-secondary">Save a run with the same workload in the other execution mode to compare sequential and concurrent latency.</p> }
+        <section class="panel panel-pad mb-3"><h2>Summary by operation</h2><div class="table-responsive mt-3"><table class="table align-middle">
+            <thead><tr><th>Target</th><th>Operation</th><th>KiB</th><th>Attempts</th><th>Mean ms</th><th>Median ms</th><th>P95 ms</th><th>SD ms</th><th>Min ms</th><th>Max ms</th><th>MiB/s</th><th>Success %</th><th>Integrity %</th></tr></thead><tbody>
+            @foreach (var row in metrics)
+            {
+                <tr><td>@row.Target</td><td>@row.Operation</td><td>@row.SizeKiB</td><td>@row.Attempts</td><td>@Display.Number(row.Mean)</td><td>@Display.Number(row.Median)</td><td>@Display.Number(row.P95)</td><td>@Display.Number(row.StandardDeviation)</td><td>@Display.Number(row.Minimum)</td><td>@Display.Number(row.Maximum)</td><td>@Display.Number(row.Throughput)</td><td>@Display.Number(row.SuccessRate)</td><td>@Display.Number(row.IntegrityRate)</td></tr>
+            }
+            </tbody></table></div><p class="small text-body-secondary mb-0">Latency uses successful transfers. Integrity uses completed hash comparisons. Staging is excluded from summary metrics.</p></section>
+    }
+    @if (Model.Measurements.Count > 0)
+    {
+        <section class="panel panel-pad"><h2>Individual measurements</h2><div class="table-responsive mt-3"><table class="table align-middle">
+            <thead><tr><th>Target</th><th>Operation</th><th>KiB</th><th>Iteration</th><th>ms</th><th>Success</th><th>Integrity</th><th>HTTP error</th><th>Details</th></tr></thead><tbody>
+            @foreach (var row in Model.Measurements)
+            {
+                <tr><td>@row.Target</td><td>@row.Operation</td><td>@row.SizeKiB</td><td>@row.Iteration</td><td>@Display.Number(row.Milliseconds)</td><td>@(row.Success ? "Yes" : "No")</td><td>@(row.Integrity is null ? "—" : row.Integrity.Value ? "Matched" : "Mismatch")</td><td>@row.HttpStatus</td><td>@row.Detail</td></tr>
+            }
+            </tbody></table></div></section>
+    }
+}

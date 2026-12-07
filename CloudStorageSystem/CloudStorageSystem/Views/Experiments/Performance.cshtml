@@ -1,0 +1,50 @@
+@model BenchmarkInput
+@{
+    ViewData["Title"] = "Performance testing";
+    var limits = (BenchmarkOptions)ViewData["Limits"]!;
+    var buckets = (IReadOnlyList<Bucket>)ViewData["Buckets"]!;
+    var maxSize = (int)ViewData["MaxSizeKiB"]!;
+}
+<div class="page-heading"><div><h1>Performance testing</h1><p>Measure transfer latency, throughput, and integrity using generated JSON fixtures.</p></div></div>
+<form asp-action="StartPerformance" method="post" data-benchmark data-transfer-mib="@limits.MaxTransferredDataMB" data-peak-mib="@Math.Min(limits.AvailableStorageBudgetMB, limits.MaxTemporaryStorageMB)">
+    <div class="experiment-grid">
+        <section class="panel panel-pad">
+            <h2>Workload</h2>
+            <div class="field mt-3"><label for="Bucket">Target bucket</label><select class="form-select" id="Bucket" name="Bucket">
+                @foreach (var bucket in buckets) { <option value="@bucket.Name" selected="@(Model.Bucket == bucket.Name)">@bucket.Name</option> }
+            </select></div>
+            <fieldset class="field"><legend>File sizes</legend><div class="check-row">
+                @foreach (var size in BenchmarkService.StandardSizes.Where(size => size <= maxSize))
+                {
+                    <label class="check-pill"><input class="form-check-input" type="checkbox" name="SizesKiB" value="@size" checked="@Model.SizesKiB.Contains(size)"> @Display.Bytes(size * 1024L)</label>
+                }
+            </div>
+            <label for="custom-size" class="small mt-3">Additional size in KiB</label><input class="form-control constrained" id="custom-size" type="number" min="1" max="@maxSize" data-custom-size placeholder="Optional">
+            </fieldset>
+            <div class="form-grid">
+                <div class="field"><label for="Iterations">Iterations per size</label><input class="form-control" id="Iterations" name="Iterations" type="number" min="1" max="@limits.MaxIterations" value="@Model.Iterations" required></div>
+                <div class="field"><label for="Concurrent">Execution mode</label><select class="form-select" id="Concurrent" name="Concurrent"><option value="false">Sequential</option>@if (limits.MaxConcurrentRequests > 1) { <option value="true">Concurrent</option> }</select></div>
+                <div class="field" data-concurrency-wrap hidden><label for="Concurrency">Concurrent requests</label><input class="form-control" id="Concurrency" name="Concurrency" type="number" min="2" max="@Math.Max(2, limits.MaxConcurrentRequests)" value="@Math.Min(limits.MaxConcurrentRequests, 3)"></div>
+            </div>
+            <fieldset><legend>Operations</legend><div class="option-grid">
+                @foreach (var operation in new[] { ("Upload", "Measure upload", Model.Upload), ("Download", "Measure download", Model.Download), ("Integrity", "Verify SHA-256", Model.Integrity), ("Local", "Compare local file system", Model.Local), ("WarmUp", "Warm up each file size", Model.WarmUp) })
+                {
+                    <label><input class="form-check-input" type="checkbox" name="@operation.Item1" value="true" checked="@operation.Item3"> @operation.Item2</label>
+                    <input type="hidden" name="@operation.Item1" value="false">
+                }
+            </div></fieldset>
+        </section>
+        <section class="panel panel-pad">
+            <h2>Estimated workload</h2>
+            <dl class="volume-list mt-3">
+                <div><dt>Cloud upload</dt><dd data-volume="upload">—</dd></div>
+                <div><dt>Cloud download</dt><dd data-volume="download">—</dd></div>
+                <div><dt>Peak temporary cloud storage</dt><dd data-volume="peak">—</dd></div>
+                <div><dt>Peak temporary local storage</dt><dd data-volume="local">—</dd></div>
+            </dl>
+            <p class="small text-body-secondary">Cloud limits are @limits.MaxTransferredDataMB MiB transferred, @Math.Min(limits.AvailableStorageBudgetMB, limits.MaxTemporaryStorageMB) MiB temporary storage, and @limits.MaxDurationSeconds seconds of execution. A download trial includes a fixture upload.</p>
+            <p data-benchmark-warning class="text-danger" role="status"></p>
+            <button class="btn btn-primary" type="submit">Start benchmark</button>
+        </section>
+    </div>
+</form>
